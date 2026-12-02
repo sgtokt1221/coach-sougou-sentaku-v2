@@ -14,8 +14,8 @@ export function getRankFromPercentage(percentage: number): ScoreRank {
   if (percentage >= 75) return "A";
   if (percentage >= 60) return "B";
   if (percentage >= 45) return "C";
-  if (percentage > 20) return "D";
-  return "F";
+  // ランクは S〜D。結果画面だけ 20% 以下を F にしていて、一覧（D）と食い違った
+  return "D";
 }
 
 /** 色はダッシュボード等の RANK_META（skill-check/rank.ts）と揃える。S=金 A=緑 B=水色 C=琥珀 D=赤 */

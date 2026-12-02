@@ -16,7 +16,6 @@ import { ESSAY_CATEGORY_LABELS } from "@/lib/growth/weakness-category";
 
 /** 表示に使うランクの並び（下から上へ） */
 const RANK_THRESHOLDS: { rank: ScoreRank; percentage: number }[] = [
-  { rank: "D", percentage: 21 },
   { rank: "C", percentage: 45 },
   { rank: "B", percentage: 60 },
   { rank: "A", percentage: 75 },
