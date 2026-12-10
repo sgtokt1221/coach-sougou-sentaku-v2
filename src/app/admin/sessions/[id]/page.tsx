@@ -48,6 +48,14 @@ import { SessionStudentDossier } from "@/components/admin/SessionStudentDossier"
 import { SessionTranscriptCard } from "@/components/admin/SessionTranscriptCard";
 import { PreviousSessionDebriefCard } from "@/components/admin/PreviousSessionDebriefCard";
 import { SessionLifecycleBar } from "@/components/admin/SessionLifecycleBar";
+import { SessionClassScript } from "@/components/admin/SessionClassScript";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  LazyKeepTabsContent,
+  useVisitedTabs,
+} from "@/components/ui/tabs";
 import { SessionReportDialog } from "@/components/admin/SessionReportDialog";
 import { AdminResearchSession } from "@/components/admin/AdminResearchSession";
 import { StartCallButton } from "@/components/call/StartCallButton";
@@ -74,10 +82,26 @@ function scoreColor(total: number, max = 50): string {
   return "text-rose-600 dark:text-rose-400";
 }
 
+type Stage = "prep" | "class" | "review";
+const STAGES: { value: Stage; label: string }[] = [
+  { value: "prep", label: "準備" },
+  { value: "class", label: "授業" },
+  { value: "review", label: "振り返り" },
+];
+function stageForStatus(status?: SessionStatus): Stage {
+  if (status === "in_progress") return "class";
+  if (status === "completed") return "review";
+  return "prep";
+}
+
 export default function AdminSessionDetailPage() {
   const router = useRouter();
   const { id } = useParams<{ id: string }>();
   const [session, setSession] = useState<Session | null>(null);
+  const [stageChoice, setStageChoice] = useState<{
+    status: SessionStatus;
+    stage: Stage;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [patchError, setPatchError] = useState<string | null>(null);
@@ -203,6 +227,14 @@ export default function AdminSessionDetailPage() {
       setSubmissionUpdating(null);
     }
   }
+
+  // 開くタブは授業の状態で決める。講師が選んだタブは、状態が変わるまでそのまま
+  const stage: Stage =
+    stageChoice && stageChoice.status === session?.status
+      ? stageChoice.stage
+      : stageForStatus(session?.status);
+  // 一度開いたタブは隠すだけにする（書きかけの入力を消さない）
+  const visitedStages = useVisitedTabs(stage);
 
   if (loading) {
     return (
@@ -522,9 +554,9 @@ export default function AdminSessionDetailPage() {
               />
             )}
           </div>
-          {/* 右: 入力系 (録音 → 台本 → 振り返り → メモ) */}
+          {/* 右: 授業の段階ごとのタブ（準備 → 授業 → 振り返り） */}
           {/* min-w-0: 同上。グリッド子が内部コンテンツで膨らむのを防ぐ */}
-          <div className="min-w-0 space-y-6">
+          <div className="min-w-0 space-y-4">
             <SessionLifecycleBar
               sessionId={id}
               session={session}
@@ -532,54 +564,90 @@ export default function AdminSessionDetailPage() {
               // オンラインの回は通話画面で録音する
               allowStart={!isOnline}
             />
-            <PreviousSessionDebriefCard sessionId={id} />
-            <LessonPrepSection
-              sessionId={id}
-              plan={session.prepPlan}
-              version={session.fieldVersions?.prepPlan}
-              onGenerated={({ prepPlan, practiceQuestions, updatedAt }) =>
-                setSession((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        prepPlan,
-                        practiceQuestions,
-                        fieldVersions: {
-                          ...prev.fieldVersions,
-                          ...(updatedAt
-                            ? { prepPlan: updatedAt, practiceQuestions: updatedAt }
-                            : {}),
-                        },
-                      }
-                    : prev
-                )
-              }
-            />
-            {session.studentId && (
-              <SessionPracticeQuestionsCard
-                sessionId={id}
-                studentId={session.studentId}
-                questions={session.practiceQuestions ?? []}
-                version={session.fieldVersions?.practiceQuestions}
-              />
-            )}
-            {/* AI の下書きが届いたら、打っている途中でなければ取り込む（版で判断） */}
-            <LessonDebriefSection
-              sessionId={id}
-              debrief={session.debrief}
-              version={session.fieldVersions?.debrief}
-              existingWeaknessAreas={[]}
-            />
-            <ManualSummaryCard
-              sessionId={id}
-              summary={session.summary}
-              version={session.fieldVersions?.summary}
-              sharedWithStudent={session.sharedWithStudent}
-              sharedSummary={session.sharedSummary}
-              onShare={(share) => patchSession({ sharedWithStudent: share })}
-            />
-            <SessionTranscriptCard transcript={session.lessonTranscript} />
-            {memoCard}
+            <Tabs
+              className="flex-col"
+              value={stage}
+              onValueChange={(v) => setStageChoice({ status: session.status, stage: v as Stage })}
+            >
+              <TabsList className="grid h-11 w-full grid-cols-3 gap-1 bg-transparent p-0">
+                {STAGES.map((s) => (
+                  <TabsTrigger
+                    key={s.value}
+                    value={s.value}
+                    className="bg-muted h-full rounded-md text-sm data-active:bg-slate-900 data-active:text-white dark:data-active:bg-slate-100 dark:data-active:text-slate-900"
+                  >
+                    {s.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              <LazyKeepTabsContent
+                value="prep"
+                visited={visitedStages.has("prep")}
+                className="space-y-6 pt-2"
+              >
+                <PreviousSessionDebriefCard sessionId={id} />
+                <LessonPrepSection
+                  sessionId={id}
+                  plan={session.prepPlan}
+                  version={session.fieldVersions?.prepPlan}
+                  onGenerated={({ prepPlan, practiceQuestions, updatedAt }) =>
+                    setSession((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            prepPlan,
+                            practiceQuestions,
+                            fieldVersions: {
+                              ...prev.fieldVersions,
+                              ...(updatedAt
+                                ? { prepPlan: updatedAt, practiceQuestions: updatedAt }
+                                : {}),
+                            },
+                          }
+                        : prev
+                    )
+                  }
+                />
+                {session.studentId && (
+                  <SessionPracticeQuestionsCard
+                    sessionId={id}
+                    studentId={session.studentId}
+                    questions={session.practiceQuestions ?? []}
+                    version={session.fieldVersions?.practiceQuestions}
+                  />
+                )}
+              </LazyKeepTabsContent>
+              <LazyKeepTabsContent
+                value="class"
+                visited={visitedStages.has("class")}
+                className="space-y-6 pt-2"
+              >
+                <SessionClassScript plan={session.prepPlan} />
+                {memoCard}
+              </LazyKeepTabsContent>
+              <LazyKeepTabsContent
+                value="review"
+                visited={visitedStages.has("review")}
+                className="space-y-6 pt-2"
+              >
+                {/* AI の下書きが届いたら、打っている途中でなければ取り込む（版で判断） */}
+                <LessonDebriefSection
+                  sessionId={id}
+                  debrief={session.debrief}
+                  version={session.fieldVersions?.debrief}
+                  existingWeaknessAreas={[]}
+                />
+                <ManualSummaryCard
+                  sessionId={id}
+                  summary={session.summary}
+                  version={session.fieldVersions?.summary}
+                  sharedWithStudent={session.sharedWithStudent}
+                  sharedSummary={session.sharedSummary}
+                  onShare={(share) => patchSession({ sharedWithStudent: share })}
+                />
+                <SessionTranscriptCard transcript={session.lessonTranscript} />
+              </LazyKeepTabsContent>
+            </Tabs>
           </div>
         </div>
       ) : (
