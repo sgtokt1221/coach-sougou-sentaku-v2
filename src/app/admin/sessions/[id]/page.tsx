@@ -50,6 +50,8 @@ import { PreviousSessionDebriefCard } from "@/components/admin/PreviousSessionDe
 import { SessionLifecycleBar } from "@/components/admin/SessionLifecycleBar";
 import { SessionClassScript } from "@/components/admin/SessionClassScript";
 import { SessionWeaknessPanel } from "@/components/admin/SessionWeaknessPanel";
+import { CoachingSummaryCard } from "@/components/admin/CoachingSummaryCard";
+import { CoachingProposalCard } from "@/components/admin/CoachingProposalCard";
 import {
   Tabs,
   TabsList,
@@ -589,6 +591,9 @@ export default function AdminSessionDetailPage() {
                 {session.studentId && (
                   <SessionWeaknessPanel studentId={session.studentId} />
                 )}
+                {session.studentId && (
+                  <CoachingSummaryCard studentId={session.studentId} />
+                )}
                 <PreviousSessionDebriefCard sessionId={id} />
                 <LessonPrepSection
                   sessionId={id}
@@ -652,6 +657,9 @@ export default function AdminSessionDetailPage() {
                   sharedSummary={session.sharedSummary}
                   onShare={(share) => patchSession({ sharedWithStudent: share })}
                 />
+                {session.studentId && (
+                  <CoachingProposalCard studentId={session.studentId} sessionId={id} />
+                )}
                 <SessionTranscriptCard transcript={session.lessonTranscript} />
               </LazyKeepTabsContent>
             </Tabs>

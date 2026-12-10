@@ -16,7 +16,12 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useSWRConfig } from "swr";
 import { authFetch } from "@/lib/api/client";
+import {
+  coachingProposalKey,
+  requestCoachingProposal,
+} from "@/components/admin/CoachingProposalCard";
 import { useSessionRecorder } from "@/lib/audio/useSessionRecorder";
 import type { Session } from "@/lib/types/session";
 
@@ -115,6 +120,7 @@ export function SessionLifecycleBar({
   onSessionUpdate,
   allowStart = true,
 }: Props) {
+  const { mutate: swrMutate } = useSWRConfig();
   const recorder = useSessionRecorder({
     // 開始できない画面ではマイクの許可を求めない
     acquireOnMount: allowStart,
@@ -377,6 +383,15 @@ export function SessionLifecycleBar({
           },
         };
         onSessionUpdate(next);
+        // 指導のまとめの書き換え案は裏で作る（時間がかかるので授業の完了を待たせない）
+        const studentId = base.studentId;
+        if (studentId) {
+          void requestCoachingProposal(studentId, sessionId)
+            .then((proposal) =>
+              swrMutate(coachingProposalKey(studentId, sessionId), { proposal }, { revalidate: false })
+            )
+            .catch((err) => console.error("[coaching-proposal]", err));
+        }
       }
     } catch (err) {
       console.error(err);
