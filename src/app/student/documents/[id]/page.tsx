@@ -2,7 +2,7 @@
 
 import { DocumentBriefEditor } from "@/components/documents/DocumentBriefEditor";
 import { documentTypeLabel } from "@/lib/documents/kind";
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { formatVersionDate } from "@/lib/ui/format-version-date";
 import { useRouter, useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -158,6 +158,9 @@ export default function DocumentEditorPage() {
   const id = params.id as string;
 
   const [doc, setDoc] = useState<Document | null>(null);
+  /** 画面が読んだ本文の版（contentRev）。本文を送るときに添え、古い画面の上書きを断らせる */
+  const contentRevRef = useRef(0);
+  const [contentConflict, setContentConflict] = useState(false);
   const [loading, setLoading] = useState(true);
   const [content, setContent] = useState("");
   const [saving, setSaving] = useState(false);
@@ -242,6 +245,8 @@ export default function DocumentEditorPage() {
           : [];
         setDoc(data);
         setContent(data.content);
+        contentRevRef.current = data.contentRev ?? 0;
+        setContentConflict(false);
         setAiLikeness(data.aiLikeness ?? null);
         setReviews(history);
         // 直近の添削は書類直下の方が新しい（面接の質問を後から足している）
@@ -278,15 +283,32 @@ export default function DocumentEditorPage() {
     loadDocument();
   }, [loadDocument]);
 
+  /**
+   * 本文を含む保存は必ずここを通す。読んだときの版を添え、別の画面で新しく保存されていたら
+   * 上書きせずに断られる（409）。そのときは「読み込み直す」を出す。
+   */
+  const putContent = useCallback(
+    async (body: Record<string, unknown>) => {
+      const res = await authFetch(`/api/documents/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, baseRev: contentRevRef.current }),
+      });
+      if (res.status === 409) setContentConflict(true);
+      if (res.ok) {
+        const data = (await res.clone().json().catch(() => null)) as { contentRev?: number } | null;
+        if (typeof data?.contentRev === "number") contentRevRef.current = data.contentRev;
+      }
+      return res;
+    },
+    [id]
+  );
+
   async function handleSave() {
     if (!doc) return;
     setSaving(true);
     try {
-      const res = await authFetch(`/api/documents/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
-      });
+      const res = await putContent({ content });
       if (res.ok) {
         await loadDocument();
       }
@@ -326,14 +348,10 @@ export default function DocumentEditorPage() {
    */
   const saveContent = useCallback(
     async (v: string) => {
-      const res = await authFetch(`/api/documents/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: v, autosave: true }),
-      });
+      const res = await putContent({ content: v, autosave: true });
       if (!res.ok) throw new Error("本文の自動保存に失敗しました");
     },
-    [id]
+    [putContent]
   );
 
   const {
@@ -600,11 +618,7 @@ export default function DocumentEditorPage() {
     const mode = coachApplyMode(text);
     if (mode === "replace" && content.trim()) {
       // 置き換える前の本文を版に残す。「前の文に戻して」で戻せるようにする
-      const keep = await authFetch(`/api/documents/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
-      }).catch(() => null);
+      const keep = await putContent({ content }).catch(() => null);
       if (!keep?.ok) {
         toast.error("今の本文を残せなかったので、置き換えをやめました");
         return;
@@ -627,18 +641,10 @@ export default function DocumentEditorPage() {
     setSaving(true);
     try {
       if (content.trim()) {
-        const keep = await authFetch(`/api/documents/${id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content }),
-        });
+        const keep = await putContent({ content });
         if (!keep.ok) throw new Error();
       }
-      const res = await authFetch(`/api/documents/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: rewritten }),
-      });
+      const res = await putContent({ content: rewritten });
       if (!res.ok) throw new Error();
       setContent(rewritten);
       setRewritten(null);
@@ -729,19 +735,11 @@ export default function DocumentEditorPage() {
     try {
       // 1) 今の本文を版として残す
       if (content.trim()) {
-        const keep = await authFetch(`/api/documents/${id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content }),
-        });
+        const keep = await putContent({ content });
         if (!keep.ok) throw new Error();
       }
       // 2) 選んだ版へ戻して確定する
-      const res = await authFetch(`/api/documents/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: v.content }),
-      });
+      const res = await putContent({ content: v.content });
       if (!res.ok) throw new Error();
       setContent(v.content);
       await loadDocument({ exact: true });
@@ -947,6 +945,15 @@ export default function DocumentEditorPage() {
         question={doc.question}
         onSave={saveBrief}
       />
+
+      {contentConflict && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
+          <span>別の画面でより新しい内容が保存されています。この画面の本文は保存されていません。</span>
+          <Button size="sm" variant="outline" onClick={() => void loadDocument({ exact: true })}>
+            読み込み直す
+          </Button>
+        </div>
+      )}
 
       {/* 差し戻し時の案内バナー（差し戻し理由の本文はチャットに届く） */}
       {doc.review?.state === "revision_requested" && (

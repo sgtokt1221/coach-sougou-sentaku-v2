@@ -119,6 +119,8 @@ export interface Document {
   linkedActivities: string[];
   createdAt: string;
   updatedAt: string;
+  /** 本文の版（整数）。本文を書くたびに 1 増える。無い書類は 0 */
+  contentRev?: number;
   /** 未完了ウィザードの復元用。完走後は completed:true（または省略）。 */
   wizardState?: DocumentWizardState;
   /** 管理者/講師による範囲指定インラインコメント */

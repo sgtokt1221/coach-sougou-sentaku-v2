@@ -1,10 +1,10 @@
+import { writeDocumentContent } from "@/lib/documents/content-store";
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeDocumentTitle } from "@/lib/documents/title";
 import { requireFeature } from "@/lib/api/subscription";
 import { requireRole } from "@/lib/api/auth";
 import { adminDb } from "@/lib/firebase/admin";
-import { FieldValue } from "firebase-admin/firestore";
-import type { DocumentGeneration, DocumentReview } from "@/lib/types/document";
+import type { DocumentGeneration } from "@/lib/types/document";
 import {
   normalizeStudentEmphasis,
   normalizeStudentResearch,
@@ -111,48 +111,6 @@ export async function PUT(
     const updates: Record<string, unknown> = {
       updatedAt: now,
     };
-    let newVersion: Record<string, unknown> | null = null;
-
-    /**
-     * 本文が半分未満に減る保存（自動保存を含む）では、減る前の本文を版に残す。
-     * 自動保存は版を作らないため、AIの候補で本文を置き換えた生徒が「戻して」と
-     * 頼んでも戻す版が無かった（2026-10-06、祖父の話を含む全文が消えた）。
-     */
-    let beforeDeletion: Record<string, unknown> | null = null;
-    if (typeof body.content === "string") {
-      const prev = existing.data()?.content;
-      const prevVersions = (existing.data()?.versions ?? []) as {
-        content?: string;
-      }[];
-      if (
-        typeof prev === "string" &&
-        prev.length >= 200 &&
-        body.content.length < prev.length * 0.5 &&
-        prevVersions[prevVersions.length - 1]?.content !== prev
-      ) {
-        beforeDeletion = {
-          id: `v-${Date.now()}-before`,
-          content: prev,
-          wordCount: prev.length,
-          createdAt: now,
-          reason: "before-large-deletion",
-        };
-      }
-    }
-
-    if (body.content !== undefined) {
-      updates.content = body.content;
-      updates.wordCount = body.content.length;
-      // 自動保存では版を増やさない（ノイズ防止）。手動/生成保存でのみ版を積む。
-      if (!isAutosave) {
-        newVersion = {
-          id: `v-${Date.now()}`,
-          content: body.content,
-          wordCount: body.content.length,
-          createdAt: now,
-        };
-      }
-    }
 
     if (body.status !== undefined) updates.status = body.status;
     // 生徒が付けるタイトル。空や長すぎる値は保存しない（一覧・管理者の画面が崩れる）
@@ -188,24 +146,42 @@ export async function PUT(
       if (generation) updates.generation = generation;
     }
 
-    // 本文を修正したら、承認/差し戻し済みのレビュー状態は「再確認待ち」に戻す。
-    if (body.content !== undefined) {
-      const existingReview = existing.data()?.review as
-        | DocumentReview
-        | undefined;
-      if (existingReview && existingReview.state !== "resubmitted") {
-        updates.review = { state: "resubmitted", at: now };
+    // 本文は writeDocumentContent だけが書く（版の確認・大きな削除の版・レビューの戻し）。
+    // ほかの項目も同じトランザクションで書く。
+    let contentRev: number | undefined;
+    if (typeof body.content === "string") {
+      const baseRev =
+        typeof body.baseRev === "number" && Number.isInteger(body.baseRev)
+          ? body.baseRev
+          : undefined;
+      const r = await writeDocumentContent(
+        adminDb,
+        id,
+        { content: body.content, baseRev, autosave: isAutosave, ownerUid: auth.uid, extra: updates },
+        now
+      );
+      if (!r.ok) {
+        if (r.reason === "conflict") {
+          return NextResponse.json(
+            {
+              error: "別の画面でより新しい内容が保存されています",
+              contentRev: r.rev,
+              content: r.content,
+            },
+            { status: 409 }
+          );
+        }
+        return NextResponse.json(
+          { error: r.reason === "not_found" ? "書類が見つかりません" : "この書類へのアクセス権がありません" },
+          { status: r.reason === "not_found" ? 404 : 403 }
+        );
       }
+      Object.assign(updates, r.updates);
+      delete updates.versions;
+      contentRev = r.rev;
+    } else {
+      await docRef.update(updates);
     }
-
-    const addedVersions = [beforeDeletion, newVersion].filter(
-      (v): v is Record<string, unknown> => v !== null
-    );
-    if (addedVersions.length > 0) {
-      updates.versions = FieldValue.arrayUnion(...addedVersions);
-    }
-
-    await docRef.update(updates);
     // 提出予定。付けるときは同じ学部・同じ枠のほかの書類の印を外す（companion.ts）
     if (typeof body.submissionPlanned === "boolean") {
       await setSubmissionPlanned(auth.uid, id, body.submissionPlanned);
@@ -222,6 +198,7 @@ export async function PUT(
       id,
       ...updates,
       wordCount: body.content !== undefined ? body.content.length : undefined,
+      contentRev,
     });
   } catch (error) {
     console.error("Document update error:", error);
