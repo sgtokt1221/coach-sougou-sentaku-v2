@@ -663,6 +663,7 @@ export default function AdminSessionDetailPage() {
                   version={session.fieldVersions?.summary}
                   sharedWithStudent={session.sharedWithStudent}
                   sharedSummary={session.sharedSummary}
+                  reportSharedAt={session.sharedReport?.sharedAt}
                   onShare={(share) => patchSession({ sharedWithStudent: share })}
                 />
                 {session.studentId && (

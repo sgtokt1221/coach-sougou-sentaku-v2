@@ -11,6 +11,9 @@ import { useVersionedField } from "@/hooks/useVersionedField";
 import { versionedSave, type VersionRef } from "@/lib/api/versioned-save";
 import { fetchSessionForEdit } from "@/lib/sessions/edit-client";
 import type { SessionSummary } from "@/lib/types/session";
+import type { SessionJudgment } from "@/lib/types/session-judgment";
+import { useAuthSWR } from "@/lib/api/swr";
+import { sessionJudgmentKey } from "@/components/admin/SessionJudgmentCard";
 
 interface Props {
   sessionId: string;
@@ -20,6 +23,8 @@ interface Props {
   sharedWithStudent: boolean;
   /** 生徒に送った写し */
   sharedSummary?: SessionSummary;
+  /** 生徒に届く報告（判定つき）を送った時刻 */
+  reportSharedAt?: string;
   /** 共有する・やめる。送る前に未保存分を保存してから呼ぶ */
   onShare: (share: boolean) => Promise<void>;
 }
@@ -73,8 +78,13 @@ export function ManualSummaryCard({
   version,
   sharedWithStudent,
   sharedSummary,
+  reportSharedAt,
   onShare,
 }: Props) {
+  // 判定（○△× と生徒へのひとこと）も生徒に届くので、送ったあとに直したら送り直しを出す
+  const { data: judgmentData } = useAuthSWR<{ judgment: SessionJudgment }>(
+    sessionJudgmentKey(sessionId)
+  );
   const [sharing, setSharing] = useState(false);
   const save = useCallback(
     async (f: SummaryForm, v: VersionRef) => {
@@ -108,10 +118,12 @@ export function ManualSummaryCard({
       payload.actionTasks.length
   );
   /** 送ったあとに直したか（送り直すまで生徒には前の内容が見えている） */
+  const judgmentUpdatedAt = judgmentData?.judgment.updatedAt;
   const changedSinceShared =
     sharedWithStudent &&
-    !!sharedSummary &&
-    JSON.stringify(toPayload(toForm(sharedSummary))) !== JSON.stringify(payload);
+    ((!!sharedSummary &&
+      JSON.stringify(toPayload(toForm(sharedSummary))) !== JSON.stringify(payload)) ||
+      (!!judgmentUpdatedAt && (!reportSharedAt || judgmentUpdatedAt > reportSharedAt)));
 
   const share = async (next: boolean) => {
     setSharing(true);

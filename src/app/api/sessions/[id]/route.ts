@@ -5,7 +5,9 @@ import { generateSessionSummary } from "@/lib/ai/generate-session-summary";
 import { requireRole, scopeStudentById } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import { sanitizeForStudent } from "@/lib/api/session-sanitize";
-import type { SessionVersionedField } from "@/lib/types/session";
+import type { SessionSummary, SessionVersionedField } from "@/lib/types/session";
+import { loadJudgment } from "@/lib/sessions/judgment-store";
+import { buildSharedReport } from "@/lib/sessions/shared-report";
 
 export async function GET(
   request: NextRequest,
@@ -109,6 +111,8 @@ export async function PATCH(
       // 版と生徒に送った写しはサーバーだけが書く
       "fieldVersions",
       "sharedSummary",
+      "sharedReport",
+      "studentTodoChecks",
     ]) {
       delete updates[key];
     }
@@ -128,6 +132,13 @@ export async function PATCH(
     if (updates.sharedWithStudent === true) {
       const toShare = updates.summary ?? prevData.summary;
       if (toShare) updatePayload.sharedSummary = toShare;
+      // 生徒に届く報告（判定つき）も同じときに写す。判定は講師の直しを重ねたもの
+      const judgment = await loadJudgment(adminDb, snap.id).catch(() => null);
+      updatePayload.sharedReport = buildSharedReport(
+        (toShare as SessionSummary | undefined) ?? undefined,
+        judgment,
+        nowIso
+      );
     }
 
     // セッション完了時にサマリーを自動生成。材料がメモしか無いので、メモがあり

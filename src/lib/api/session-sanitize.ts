@@ -1,4 +1,5 @@
 import type { Session } from "@/lib/types/session";
+import { reportForStudent } from "@/lib/sessions/shared-report";
 
 /**
  * 生徒に返す前に講師専用フィールドを落とす。
@@ -22,11 +23,15 @@ export function sanitizeForStudent(s: Session): Partial<Session> {
     createdByAdminId: _cba,
     fieldVersions: _fv,
     sharedSummary: _ss,
+    sharedReport: _sr,
     ...rest
   } = s as Session & Record<string, unknown>;
   void _notes; void _prepPlan; void _pq; void _debrief; void _lt;
-  void _ru; void _rp; void _rds; void _rsb; void _cba; void _fv; void _ss;
+  void _ru; void _rp; void _rds; void _rsb; void _cba; void _fv; void _ss; void _sr;
   if (!s.sharedWithStudent) delete (rest as { summary?: unknown }).summary;
   else if (s.sharedSummary) (rest as { summary?: unknown }).summary = s.sharedSummary;
+  // 生徒に届く報告は、許可した項目だけで組み立てた写しを返す
+  const report = reportForStudent(s);
+  if (report) (rest as { sharedReport?: unknown }).sharedReport = report;
   return rest as Partial<Session>;
 }

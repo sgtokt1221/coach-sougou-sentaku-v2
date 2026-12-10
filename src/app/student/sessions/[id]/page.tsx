@@ -35,6 +35,7 @@ import {
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StudentRecordingController } from "@/components/student/StudentRecordingController";
+import { StudentSessionReport } from "@/components/student/StudentSessionReport";
 import SessionArtifactsPanel from "@/components/sessions/SessionArtifactsPanel";
 import { ResearchEvalView } from "@/components/research/ResearchEvalView";
 import { StudentResearchDecide } from "@/components/research/StudentResearchDecide";
@@ -764,86 +765,13 @@ export default function StudentSessionDetailPage() {
         />
       )}
 
-      {/* Summary (講師が共有した指導報告書のみ表示) */}
-      {session.summary && session.sharedWithStudent && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">サマリー</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4 text-sm">
-            <div>
-              <p className="text-muted-foreground mb-1">概要</p>
-              <p>{session.summary.overview}</p>
-            </div>
-            <Separator />
-            <div>
-              <p className="text-muted-foreground mb-1">話題</p>
-              <div className="flex flex-wrap gap-1">
-                {session.summary.topicsDiscussed.map((t, i) => (
-                  <Badge key={i} variant="outline" className="text-xs">
-                    {t}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <p className="text-muted-foreground mb-1">強み</p>
-                <ul className="list-inside list-disc space-y-1">
-                  {session.summary.strengths.map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <p className="text-muted-foreground mb-1">改善点</p>
-                <ul className="list-inside list-disc space-y-1">
-                  {session.summary.improvements.map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-            <Separator />
-            <div>
-              <p className="text-muted-foreground mb-2">アクションアイテム</p>
-              <div className="space-y-2">
-                {session.summary.actionItems.map((item, i) => (
-                  <div
-                    key={i}
-                    className={`flex items-start gap-2 ${
-                      item.assignee === "student"
-                        ? "bg-primary/5 rounded-md p-2"
-                        : "p-2"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={item.completed}
-                      readOnly
-                      className="mt-1"
-                    />
-                    <div>
-                      <p
-                        className={
-                          item.completed
-                            ? "text-muted-foreground line-through"
-                            : ""
-                        }
-                      >
-                        {item.task}
-                      </p>
-                      <p className="text-muted-foreground text-xs">
-                        {item.assignee === "student" ? "あなた" : "講師"}
-                        {item.deadline ? ` / 期限: ${item.deadline}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* 講師が送った授業のふりかえり（送ったときの写し） */}
+      {session.sharedReport && (
+        <StudentSessionReport
+          sessionId={id}
+          report={session.sharedReport}
+          checks={session.studentTodoChecks ?? {}}
+        />
       )}
     </div>
   );

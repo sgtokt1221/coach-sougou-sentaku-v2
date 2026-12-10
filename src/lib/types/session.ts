@@ -90,6 +90,10 @@ export interface Session {
    * 無い回（この仕組みより前に共有した回）は summary を読む。
    */
   sharedSummary?: SessionSummary;
+  /** 生徒に届く授業の報告（送ったときの写し。サーバーだけが書く） */
+  sharedReport?: import("@/lib/types/session-report").SharedSessionReport;
+  /** 生徒が「次の授業までにやること」にチェックした時刻（todo の id → ISO） */
+  studentTodoChecks?: Record<string, string>;
   /**
    * 欄ごとの版（ISO 文字列）。自動保存はこれを送り、保存先の方が新しければ 409 で断る。
    * 文書全体の updatedAt は録音などほかの書き込みでも進むので、欄ごとに持つ。
