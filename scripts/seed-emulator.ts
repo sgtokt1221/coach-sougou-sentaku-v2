@@ -198,9 +198,18 @@ async function main() {
 
   // 提出書類のセット（2026-11-27）。同じ学部に提出予定の志望理由書・自己推薦書・独自の書類（活動報告書）。
   // 書き分けの欄は、旧形式（others なし）と新形式（others・otherId あり）を両方入れて描画を見る
-  const SET_SHI = "私は地域の薬局で高齢者の服薬を手伝った経験から、薬を正しく使い続けてもらう仕組みに関心を持った。".repeat(4);
-  const SET_REC = "私の強みは、相手の困りごとを聞き取り、手順に落として続けられる形にすることである。".repeat(4);
-  const SET_CUSTOM = "高校2年から地域の薬局で、高齢者の服薬カレンダー作りを手伝った。私は聞き取りの担当だった。".repeat(4);
+  const SET_SHI =
+    "私は地域の薬局で高齢者の服薬を手伝った経験から、薬を正しく使い続けてもらう仕組みに関心を持った。".repeat(
+      4
+    );
+  const SET_REC =
+    "私の強みは、相手の困りごとを聞き取り、手順に落として続けられる形にすることである。".repeat(
+      4
+    );
+  const SET_CUSTOM =
+    "高校2年から地域の薬局で、高齢者の服薬カレンダー作りを手伝った。私は聞き取りの担当だった。".repeat(
+      4
+    );
   const setBase = {
     userId: uid,
     // 本文は約180字。書きかけ扱い（5割未満）にならない目標にする
@@ -227,7 +236,14 @@ async function main() {
     priorityImprovement: "経験の中で何を判断したかを一文足す。",
     pairCheck,
   });
-  await db.doc("documents/emu-set-shi").set({ ...setBase, type: "志望理由書", title: "立命館大学薬学部 志望理由書（提出予定）", content: SET_SHI });
+  await db
+    .doc("documents/emu-set-shi")
+    .set({
+      ...setBase,
+      type: "志望理由書",
+      title: "立命館大学薬学部 志望理由書（提出予定）",
+      content: SET_SHI,
+    });
   await db.doc("documents/emu-set-rec").set({
     ...setBase,
     type: "自己推薦書",
@@ -239,16 +255,23 @@ async function main() {
       companionType: "志望理由書",
       companionTitle: "立命館大学薬学部 志望理由書（提出予定）",
       overlaps: [
-        { kind: "same_angle", thisQuote: SET_REC.slice(0, 20), otherQuote: SET_SHI.slice(0, 20), advice: "自己推薦書では、聞き取りで本人がどう動いたかに寄せる。" },
+        {
+          kind: "same_angle",
+          thisQuote: SET_REC.slice(0, 20),
+          otherQuote: SET_SHI.slice(0, 20),
+          advice: "自己推薦書では、聞き取りで本人がどう動いたかに寄せる。",
+        },
       ],
-      allocation: "強みとその証拠を受け持てている。なぜ薬学部かは志望理由書に任せてよい。",
+      allocation:
+        "強みとその証拠を受け持てている。なぜ薬学部かは志望理由書に任せてよい。",
     }),
   });
   await db.doc("documents/emu-set-custom").set({
     ...setBase,
     type: "独自書類",
     customName: "活動報告書",
-    question: "高校時代に最も力を入れて取り組んだ活動について、内容・役割・得たことを述べてください。",
+    question:
+      "高校時代に最も力を入れて取り組んだ活動について、内容・役割・得たことを述べてください。",
     title: "立命館大学薬学部 活動報告書",
     content: SET_CUSTOM,
     feedbackContent: SET_CUSTOM,
@@ -257,14 +280,35 @@ async function main() {
       companionType: "志望理由書",
       companionTitle: "立命館大学薬学部 志望理由書（提出予定）",
       others: [
-        { id: "emu-set-shi", type: "志望理由書", title: "立命館大学薬学部 志望理由書（提出予定）" },
-        { id: "emu-set-rec", type: "自己推薦書", title: "立命館大学薬学部 自己推薦書（提出予定）" },
+        {
+          id: "emu-set-shi",
+          type: "志望理由書",
+          title: "立命館大学薬学部 志望理由書（提出予定）",
+        },
+        {
+          id: "emu-set-rec",
+          type: "自己推薦書",
+          title: "立命館大学薬学部 自己推薦書（提出予定）",
+        },
       ],
       overlaps: [
-        { kind: "same_sentence", thisQuote: SET_CUSTOM.slice(0, 20), otherQuote: SET_SHI.slice(0, 20), advice: "活動報告書では、カレンダー作りの手順と役割を具体的に書く。", otherId: "emu-set-shi" },
-        { kind: "contradiction", thisQuote: SET_CUSTOM.slice(20, 40), otherQuote: SET_REC.slice(0, 20), advice: "担当の書き方を自己推薦書とそろえる。", otherId: "emu-set-rec" },
+        {
+          kind: "same_sentence",
+          thisQuote: SET_CUSTOM.slice(0, 20),
+          otherQuote: SET_SHI.slice(0, 20),
+          advice: "活動報告書では、カレンダー作りの手順と役割を具体的に書く。",
+          otherId: "emu-set-shi",
+        },
+        {
+          kind: "contradiction",
+          thisQuote: SET_CUSTOM.slice(20, 40),
+          otherQuote: SET_REC.slice(0, 20),
+          advice: "担当の書き方を自己推薦書とそろえる。",
+          otherId: "emu-set-rec",
+        },
       ],
-      allocation: "活動の内容と役割を受け持てている。強みの意味づけは自己推薦書に任せてよい。",
+      allocation:
+        "活動の内容と役割を受け持てている。強みの意味づけは自己推薦書に任せてよい。",
     }),
   });
 
@@ -402,6 +446,115 @@ async function main() {
     { merge: true }
   );
 
+  /**
+   * セッション（レッスンシート）の確認用。授業前と授業後の2件。
+   * sessions の日付は ISO 文字列、scheduledAt だけ日本時間のタイムゾーン無し（CLAUDE.md §6.5）。
+   * assertSessionAccess は createdByAdminId が自分なら通る。
+   */
+  {
+    const now = new Date().toISOString();
+    const sessionBase = {
+      teacherId: adminUid,
+      studentId: uid,
+      teacherName: "検証 管理者",
+      studentName: "検証 太郎",
+      createdByAdminId: adminUid,
+      organizationId: EMU_ORG_ID,
+      type: "coaching",
+      format: "offline",
+      duration: 60,
+      sharedWithStudent: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const prepPlan = {
+      theme: "志望理由書の「なぜこの学部か」を詰める",
+      goal: "この学部でなければならない理由を、自分の経験と学部の特色の2つで言えるようにする",
+      questions: [
+        "あなたがこの学部で一番学びたいことを一言で言うと？",
+        "それは他の大学の同じ学部では学べない？",
+        "高2の地域活動で、何に一番違和感を持った？",
+        "その違和感を説明するのに、どんな知識が足りなかった？",
+        "入学後、最初の1年で何を確かめたい？",
+      ],
+      cautions: [
+        "結論を先に言わせる。前置きから話し始めたら止める",
+        "パンフレットの言葉をそのまま使っていたら、自分の言葉で言い直させる",
+      ],
+      generatedAt: now,
+      generatedBy: "ai",
+    };
+    const practiceQuestions = [
+      {
+        id: "q1",
+        question: "地域コミュニティの衰退について、あなたの考えを600字で述べよ",
+        intent: "経験を一般化する練習",
+        source: "ai",
+      },
+    ];
+    await db.doc("sessions/emu-session-before").set({
+      ...sessionBase,
+      status: "scheduled",
+      scheduledAt: "2026-12-20T17:00:00",
+      prepPlan,
+      practiceQuestions,
+      notes: "志望理由書の第2稿を持ってくる予定。",
+    });
+    await db.doc("sessions/emu-session-after").set({
+      ...sessionBase,
+      status: "completed",
+      scheduledAt: "2026-12-05T17:00:00",
+      startedAt: "2026-12-05T08:02:00.000Z",
+      endedAt: "2026-12-05T08:58:00.000Z",
+      prepPlan,
+      practiceQuestions,
+      notes: "",
+      debrief: {
+        notes:
+          "地域活動の話になると具体的。学部の話になると抽象語ばかりになる。",
+        newWeaknessAreas: ["根拠の具体性"],
+        nextAgendaSeed: "学部の授業を1つ選んで、自分の問いとつなげる",
+        reflectionPoints: [
+          "問いを投げた後、待つ時間が短かった",
+          "類題を解く時間が取れなかった",
+        ],
+        capturedAt: now,
+      },
+      summary: {
+        overview:
+          "志望理由の核になる経験は固まった。学部の特色との結びつきが次の課題。",
+        topicsDiscussed: ["志望理由の核", "地域活動の振り返り"],
+        strengths: ["経験の描写が具体的"],
+        improvements: ["学部の特色を自分の言葉で説明する"],
+        actionItems: [
+          {
+            task: "シラバスから授業を2つ選ぶ",
+            assignee: "student",
+            completed: false,
+          },
+        ],
+        generatedAt: now,
+        source: "ai",
+      },
+      lessonTranscript: {
+        fullText: "",
+        transcribedAt: now,
+        segments: [
+          {
+            speaker: "teacher",
+            start: 3,
+            text: "今日は志望理由の続きをやろう。",
+          },
+          {
+            speaker: "student",
+            start: 8,
+            text: "はい、地域活動の話から書き直してきました。",
+          },
+        ],
+      },
+    });
+  }
+
   console.log("投入しました。");
   console.log(
     `  生徒:   ${STUDENT_EMAIL} / ${STUDENT_PASSWORD}  (uid: ${uid})`
@@ -413,7 +566,9 @@ async function main() {
     `  /admin/students/${uid}                  … 管理者から見た生徒詳細`
   );
   console.log("  /student/documents/emu-doc-over-limit   … 字数警告の確認");
-  console.log("  /student/documents/emu-set-custom       … 独自の書類・提出書類のセットの書き分け");
+  console.log(
+    "  /student/documents/emu-set-custom       … 独自の書類・提出書類のセットの書き分け"
+  );
   console.log(
     "  /student/documents/emu-doc-placeholder  … プレースホルダー警告の確認"
   );
@@ -431,6 +586,12 @@ async function main() {
   );
   console.log(
     `  /admin/messages/${uid}  … 「通話」ボタン（LiveKit の鍵が要る）`
+  );
+  console.log(
+    "  /admin/sessions/emu-session-before      … セッション（授業前）"
+  );
+  console.log(
+    "  /admin/sessions/emu-session-after       … セッション（授業後・AIの下書きあり）"
   );
 }
 
