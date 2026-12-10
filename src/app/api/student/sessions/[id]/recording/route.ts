@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { writeStudentView } from "@/lib/sessions/student-view";
 import type { Session } from "@/lib/types/session";
 import { recordingFormatOf } from "@/lib/audio/recording-format";
 
@@ -90,7 +91,10 @@ export async function POST(
     studentRecording: false,
   };
   const { FieldValue } = await import("firebase-admin/firestore");
-  await ref.set(
+  const nextState = { ...existingState, studentRecording: false };
+  const batch = adminDb.batch();
+  batch.set(
+    ref,
     {
       // 前の録音の文字起こしを使い回させない
       studentTranscription: FieldValue.delete(),
@@ -98,14 +102,13 @@ export async function POST(
       studentRecordingPath: recordingPath,
       studentRecordingSizeBytes: file.size,
       studentRecordingDurationSec: Number.isFinite(durationSec) ? durationSec : 0,
-      recordingState: {
-        ...existingState,
-        studentRecording: false,
-      },
+      recordingState: nextState,
       updatedAt: now,
     },
     { merge: true },
   );
+  writeStudentView(batch, adminDb, id, session, nextState, now);
+  await batch.commit();
 
   return NextResponse.json({
     studentRecordingUrl: recordingUrl,

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { authFetch } from "@/lib/api/client";
-import { useSessionRealtime } from "@/lib/hooks/useSessionRealtime";
+import { useSessionStudentView } from "@/lib/hooks/useSessionStudentView";
 import { useSessionRecorder } from "@/lib/audio/useSessionRecorder";
 import { StudentRecordingJoinModal } from "./StudentRecordingJoinModal";
 import { StudentRecordingBanner } from "./StudentRecordingBanner";
@@ -16,13 +16,13 @@ type Phase = "idle" | "prompted" | "recording" | "uploading" | "done" | "error" 
 
 /**
  * 生徒側の録音フロー全体を制御する client component。
- * - Firestore onSnapshot で session を購読
+ * - Firestore onSnapshot で録音の状態（sessions/{id}/studentView/live）を購読
  * - teacherRecording=true を検知したら JoinModal 表示
  * - 参加承認で MediaRecorder 起動 + join-recording API
  * - stopRequestedAt を検知したら自動停止 + アップロード
  */
 export function StudentRecordingController({ sessionId, teacherName }: Props) {
-  const { session } = useSessionRealtime(sessionId);
+  const session = useSessionStudentView(sessionId);
   const recorder = useSessionRecorder({ acquireOnMount: false });
   const [phase, setPhase] = useState<Phase>("idle");
   const [errorMessage, setErrorMessage] = useState<string>();

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { writeStudentView } from "@/lib/sessions/student-view";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import type { Session, SessionRecordingState } from "@/lib/types/session";
 
@@ -57,7 +58,9 @@ export async function PATCH(
   };
   const { FieldValue } = await import("firebase-admin/firestore");
   // update で recordingState を丸ごと置き換える（set merge は入れ子の古い項目を残す）
-  await ref.update({
+  const now = new Date().toISOString();
+  const batch = adminDb.batch();
+  batch.update(ref, {
     recordingState: nextState,
     ...(isRestart
       ? {
@@ -66,7 +69,9 @@ export async function PATCH(
           studentTranscription: FieldValue.delete(),
         }
       : {}),
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
   });
+  writeStudentView(batch, adminDb, id, session, nextState, now);
+  await batch.commit();
   return NextResponse.json({ recordingState: nextState });
 }

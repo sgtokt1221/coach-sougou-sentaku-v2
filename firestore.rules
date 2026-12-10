@@ -141,9 +141,13 @@ service cloud.firestore {
     }
 
     // 面談セッション: 参加者 + admin/superadmin のみ
+    // 生徒は読めない（講師のメモ・台本・振り返り・文字起こし・送る前の報告書が入っている）。
+    // 生徒に見せる内容は API（sanitizeForStudent）が選んで返し、録音の状態だけは
+    // 下の studentView の写しをリアルタイムに読む。
     match /sessions/{sessionId} {
       allow read: if request.auth != null && (
         resource.data.teacherId == request.auth.uid ||
+        // 移行中だけ残す。新しい画面が本番に出たら外す（生徒は studentView を読む）
         resource.data.studentId == request.auth.uid ||
         isSuperAdmin()
       );
@@ -152,6 +156,16 @@ service cloud.firestore {
         isSuperAdmin()
       );
       allow create: if request.auth != null && isAdmin();
+
+      // 生徒の画面が読む録音の状態の写し。書くのはサーバー(Admin SDK)だけ。
+      match /studentView/{docId} {
+        allow read: if request.auth != null && (
+          resource.data.studentId == request.auth.uid ||
+          resource.data.teacherId == request.auth.uid ||
+          isSuperAdmin()
+        );
+        allow write: if false;
+      }
     }
 
     // ビデオ通話: 参加者のみ読める。書き込みはサーバー(Admin SDK)だけ。

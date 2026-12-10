@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { writeStudentView } from "@/lib/sessions/student-view";
 import type { Session, SessionRecordingState } from "@/lib/types/session";
 
 /** 生徒が録音に参加する */
@@ -39,12 +40,16 @@ export async function POST(
     studentRecording: true,
     studentStartedAt: now,
   };
-  await ref.set(
+  const batch = adminDb.batch();
+  batch.set(
+    ref,
     {
       recordingState: nextState,
       updatedAt: now,
     },
     { merge: true },
   );
+  writeStudentView(batch, adminDb, id, session, nextState, now);
+  await batch.commit();
   return NextResponse.json({ studentStartedAt: now });
 }
