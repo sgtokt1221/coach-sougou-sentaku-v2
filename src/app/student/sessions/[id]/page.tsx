@@ -35,6 +35,7 @@ import {
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StudentRecordingController } from "@/components/student/StudentRecordingController";
+import { StudentBoardCard } from "@/components/student/StudentBoardCard";
 import { StudentSessionReport } from "@/components/student/StudentSessionReport";
 import SessionArtifactsPanel from "@/components/sessions/SessionArtifactsPanel";
 import { ResearchEvalView } from "@/components/research/ResearchEvalView";
@@ -358,6 +359,8 @@ export default function StudentSessionDetailPage() {
         </Button>
         <h1 className="text-xl font-bold">セッション詳細</h1>
       </div>
+
+      {!session.isResearch && <StudentBoardCard sessionId={id} />}
 
       {/* Basic Info */}
       <Card>

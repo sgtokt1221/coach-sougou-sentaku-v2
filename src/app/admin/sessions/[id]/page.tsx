@@ -53,6 +53,7 @@ import { SessionWeaknessPanel } from "@/components/admin/SessionWeaknessPanel";
 import { CoachingSummaryCard } from "@/components/admin/CoachingSummaryCard";
 import { CoachingProposalCard } from "@/components/admin/CoachingProposalCard";
 import { SessionJudgmentCard } from "@/components/admin/SessionJudgmentCard";
+import { SessionBoardPanel } from "@/components/admin/SessionBoardPanel";
 import {
   Tabs,
   TabsList,
@@ -635,6 +636,9 @@ export default function AdminSessionDetailPage() {
                 <SessionClassScript plan={session.prepPlan} />
                 {session.studentId && (
                   <SessionWeaknessPanel studentId={session.studentId} compact />
+                )}
+                {session.studentId && !session.isResearch && (
+                  <SessionBoardPanel sessionId={id} active={stage === "class"} />
                 )}
                 {memoCard}
               </LazyKeepTabsContent>

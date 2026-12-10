@@ -485,11 +485,29 @@ async function main() {
       generatedBy: "ai",
     };
     const practiceQuestions = [
+      // 本番の類題と同じ形（PracticeQuestion）。解答例・関連弱点は生徒の画面に写らないことを確かめる用
       {
-        id: "q1",
-        question: "地域コミュニティの衰退について、あなたの考えを600字で述べよ",
-        intent: "経験を一般化する練習",
-        source: "ai",
+        id: "pq_p_1",
+        type: "essay",
+        usage: "lesson",
+        title: "地域コミュニティの衰退について、あなたの考えを600字で述べよ",
+        relatedWeakness: "抽象語に逃げる",
+        modelAnswer: "（解答例）地域コミュニティが衰退している原因は人口減少だけではない。",
+        teacherNotes: "結論を1文目に書かせる",
+      },
+      {
+        id: "pq_p_2",
+        type: "interview",
+        usage: "lesson",
+        title: "高2の地域活動で、何に一番違和感を持ちましたか？",
+        modelAnswer: "（解答例）空き家の扱いで世代間の意見が割れたことです。",
+        followUpQuestions: ["その違和感は今どう説明できますか？"],
+      },
+      {
+        id: "pq_s_1",
+        type: "essay",
+        usage: "homework",
+        title: "空き家の活用について、賛否の両方に触れて400字で述べよ",
       },
     ];
     await db.doc("sessions/emu-session-before").set({

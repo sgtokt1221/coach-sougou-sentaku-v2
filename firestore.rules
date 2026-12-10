@@ -166,6 +166,18 @@ service cloud.firestore {
         );
         allow write: if false;
       }
+
+      // 授業中に講師が生徒の画面へ出す問題（共有の板）。書くのはサーバーだけ。
+      // studentView と同じく親のセッションで決める（出す前の「まだ無い」文書の購読を切らない）。
+      // 生徒が読むので、講師だけの情報はここに置かない（teacherOnly に置く）。
+      match /board/{docId} {
+        allow read: if request.auth != null && (
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.studentId == request.auth.uid ||
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.teacherId == request.auth.uid ||
+          isSuperAdmin()
+        );
+        allow write: if false;
+      }
     }
 
     // ビデオ通話: 参加者のみ読める。書き込みはサーバー(Admin SDK)だけ。
