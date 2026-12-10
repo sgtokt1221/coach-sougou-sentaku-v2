@@ -24,7 +24,7 @@ export interface LessonPlanContext {
     interests?: string[];
     longTermVision?: string;
   };
-  topWeaknesses: Array<{ area: string; count: number; source: string }>;
+  topWeaknesses: Array<{ area: string; count: number; source: string; stage?: string }>;
   recentEssayFeedback: string[];
   recentCoachDialogSnippet?: string;
   /** 直前のセッションの debrief */
@@ -37,6 +37,14 @@ export interface LessonPlanContext {
   };
   /** 前回の台本ゴール */
   previousPrepGoal?: string;
+  /** 指導のまとめ（講師が育てている、これまで全回分のまとめ） */
+  coachingSummary?: {
+    canDo: string;
+    nextSteps: string;
+    workedWell: string;
+    didNotWork: string;
+    lessonHistory: string[];
+  };
   /**
    * 欠席で実施できなかった回の準備内容（新しい順）。
    * 未消化なので今回の授業で扱わせる。
@@ -86,7 +94,7 @@ export function buildLessonPlanPrompt(ctx: LessonPlanContext): string {
   const weakLines =
     ctx.topWeaknesses.length > 0
       ? ctx.topWeaknesses
-          .map((w) => `- ${w.area} (${w.count}回, ${w.source})`)
+          .map((w) => `- ${w.area} (${w.stage ? `${w.stage}・` : ""}${w.count}回, ${w.source})`)
           .join("\n")
       : "(記録された弱点はまだありません)";
 
@@ -96,6 +104,23 @@ export function buildLessonPlanPrompt(ctx: LessonPlanContext): string {
           .map((f, i) => `${i + 1}. ${f.slice(0, 150)}`)
           .join("\n")
       : "(直近の添削記録はありません)";
+
+  const cs = ctx.coachingSummary;
+  const csLine = (label: string, v: string) =>
+    v.trim() ? `${label}:\n${v.trim().slice(0, 600).split("\n").map((l) => `  - ${l}`).join("\n")}` : "";
+  const coachingSection = cs
+    ? `\n## 指導のまとめ (最重要・講師がこれまでの授業から育てているもの)
+${[
+  csLine("今できていること", cs.canDo),
+  csLine("次にやること (今日の授業はここから選ぶ)", cs.nextSteps),
+  csLine("うまくいった教え方 (今日も使う)", cs.workedWell),
+  csLine("うまくいかなかった教え方 (今日は避ける)", cs.didNotWork),
+  cs.lessonHistory.length ? `これまでの授業 (新しい順):\n${cs.lessonHistory.slice(0, 5).map((l) => `  - ${l}`).join("\n")}` : "",
+]
+  .filter(Boolean)
+  .join("\n")}
+`
+    : "";
 
   const prevSection = ctx.previousDebrief
     ? `\n## 前回の授業 (重要)
@@ -206,6 +231,6 @@ ${weakLines}
 
 ## 直近の小論文添削フィードバック (抜粋)
 ${essayLines}
-${apSection}${skillSection}${artifactsSection}${coachSection}${prevSection}${missedSection}${regeneratedHint}
+${apSection}${skillSection}${artifactsSection}${coachSection}${coachingSection}${prevSection}${missedSection}${regeneratedHint}
 上記を踏まえ、若手講師がそのまま使える「今日の授業台本」を JSON で出力してください。`;
 }

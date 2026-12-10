@@ -31,7 +31,9 @@ import type {
   LessonPrepPlan,
 } from "@/lib/types/session";
 import type { PracticeQuestion } from "@/lib/types/growth-report";
-import type { WeaknessRecord } from "@/lib/types/growth";
+import { WEAKNESS_STAGE_LABELS, effectiveWeaknessStage } from "@/lib/types/growth";
+import { loadWeaknessRecords } from "@/lib/growth/weakness-store";
+import { loadCoachingSummary } from "@/lib/coaching/summary-store";
 
 export const maxDuration = 60;
 
@@ -84,15 +86,12 @@ export async function POST(
     essaysSnap,
     coachThreadsSnap,
     prevResult,
+    coachingSummary,
     studentSnap,
   ] = await Promise.all([
     adminDb.doc(`selfAnalysis/${studentId}`).get(),
-    // Phase 4: archive を考慮して多めに取り、 後段で filter + slice
-    adminDb
-      .collection(`users/${studentId}/weaknesses`)
-      .orderBy("count", "desc")
-      .limit(15)
-      .get(),
+    // 講師が直した名前・段階・非表示を効かせるため、弱点DBの正本の読み込みを通す
+    loadWeaknessRecords(adminDb, studentId),
     // essays はグローバル collection（userId で絞り込み）。subcollection は実体が無く空振りしていたため是正
     adminDb
       .collection("essays")
@@ -106,6 +105,7 @@ export async function POST(
       .get()
       .catch(() => null),
     getPreviousSessionWithAbsences(adminDb, studentId, session.scheduledAt),
+    loadCoachingSummary(adminDb, studentId).catch(() => null),
     // 志望校解決用に生徒プロフィール
     adminDb.doc(`users/${studentId}`).get().catch(() => null),
   ]);
@@ -123,17 +123,24 @@ export async function POST(
     .filter((m) => m.theme || m.goal || m.questions.length > 0);
 
   const sa = saSnap.exists ? saSnap.data() : null;
-  const topWeaknesses = weakSnap.docs
-    .filter((d) => !(d.data() as { archivedAt?: unknown }).archivedAt) // Phase 4: archive 除外
+  const STAGE_ORDER = { critical: 0, warning: 1, improving: 2, resolved: 3 } as const;
+  const topWeaknesses = weakSnap.records
+    .filter((w) => !w.archivedAt && !w.hiddenAt)
+    .map((w) => ({ w, stage: effectiveWeaknessStage(w) }))
+    // 講師が「解決」にした課題は台本の材料にしない
+    .filter(({ stage }) => stage !== "resolved")
+    .sort(
+      (a, b) =>
+        (a.stage ? STAGE_ORDER[a.stage] : 9) - (b.stage ? STAGE_ORDER[b.stage] : 9) ||
+        (b.w.count ?? 0) - (a.w.count ?? 0)
+    )
     .slice(0, 5)
-    .map((d) => {
-      const w = d.data() as WeaknessRecord;
-      return {
-        area: w.area ?? d.id,
-        count: typeof w.count === "number" ? w.count : 1,
-        source: w.source ?? "unknown",
-      };
-    });
+    .map(({ w, stage }) => ({
+      area: w.displayName || w.area,
+      count: typeof w.count === "number" ? w.count : 1,
+      source: w.source ?? "unknown",
+      ...(stage ? { stage: WEAKNESS_STAGE_LABELS[stage] } : {}),
+    }));
   const recentEssayFeedback: string[] = essaysSnap
     ? essaysSnap.docs
         .map((d) => d.data() as Record<string, unknown>)
@@ -250,7 +257,8 @@ export async function POST(
     topWeaknesses.length > 0 ||
     recentEssayFeedback.length > 0 ||
     Boolean(recentArtifactsSummary) ||
-    Boolean(prevSession?.debrief);
+    Boolean(prevSession?.debrief) ||
+    Boolean(coachingSummary?.canDo || coachingSummary?.nextSteps);
 
   const ctx: LessonPlanContext = {
     studentName: session.studentName || "生徒",
@@ -276,6 +284,23 @@ export async function POST(
         }
       : undefined,
     previousPrepGoal: prevSession?.prepPlan?.goal,
+    coachingSummary:
+      coachingSummary &&
+      (coachingSummary.canDo ||
+        coachingSummary.nextSteps ||
+        coachingSummary.workedWell ||
+        coachingSummary.didNotWork ||
+        coachingSummary.lessonHistory.length > 0)
+        ? {
+            canDo: coachingSummary.canDo,
+            nextSteps: coachingSummary.nextSteps,
+            workedWell: coachingSummary.workedWell,
+            didNotWork: coachingSummary.didNotWork,
+            lessonHistory: coachingSummary.lessonHistory.map(
+              (e) => `${e.date.slice(0, 10)} ${e.text}`
+            ),
+          }
+        : undefined,
     missedPreps,
     recentArtifactsSummary,
     admissionPolicies,
