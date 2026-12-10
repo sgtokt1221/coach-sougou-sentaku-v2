@@ -1,0 +1,38 @@
+# 段階5「共有の板・AIコーチ」実装計画（Fable 作 2026-12-11、要点）
+
+## 方針
+- 答案の正本はいつもの `users/{uid}/essayDrafts`（sessionId・boardItemId・整数 rev）と `documents`（contentRev・boardLink）。授業中は essays に置かない（D9: 添削に出すまで数えない）。
+- 画面が購読するのは板専用の写し: `sessions/{id}/board/state`（出題元ごとの許可リストで組む。relatedWeakness は写さない）、`boardTexts/{itemId}`、`boardComments/{id}`、`boardCoach/{itemId}`。講師だけの項目は `teacherOnly/board`。セッション本体には足さない。
+- ルールは親セッションを get() して決める（文書が無くても購読が拒否されない）。書き込みは全部 API。インデックスの追加は無し（where+orderBy を書かない）。
+- 書類「白紙から書き直す」は本物を空にせず essayDrafts（kind: documentRewrite）に書いて、最後に既存 PUT の経路で反映。「第N稿を一緒に直す」は開始時に versions へ before-session を残す。
+- sessionId 付き下書きは5件上限の削除・数え方から外し、生徒の DELETE を断る。
+
+## 同時編集（D12）
+- 整数の版の確認（POST .../board/items/[itemId]/text、トランザクションで正本と写しを両方書く。409 で最新を返す）＋クライアントの3方向マージ（自前の純粋関数 text-merge.ts、差分は fast-diff 等の diff だけ使う）。
+- 日本語変換中は入力欄に触らない。同じ所を同時に直したら打っている本人の文を残し、消えた側は teacherOnly/board に残して両方に知らせる。
+- 前提: 本文を書く経路を1本に（content-store.ts / draft-store.ts）。PUT も baseRev を受け、boardLink がある間は版なしの保存を 409。
+- 送信: 打ち終わり0.8秒・打ち続けても最長2秒ごと。60分で書き込み7,200程度。
+
+## 途中の文へのコメント（D9）
+- anchor: quote（80字）/ prefix / suffix（24字）/ start / rev。位置は表示のたびに探す（完全一致→空白無視→前後文脈→「この文は消されました」）。コメントは消さない。通知・チャットは出さない。
+
+## AI コーチ（授業中）
+- 既存の coach ルートの中身を essay-coach-turn.ts に切り出して共用。授業用 POST /api/student/sessions/[id]/coach。止めていれば 403（返事の保存直前にも確認）。本文と出題はサーバーが正本から読む。
+- 正本は essayCoachThreads（sessionId・mode: lesson）、写しを boardCoach に。先生へのヒントは講師が見ているときだけ作り、teacherOnly/board に置く。
+
+## 判定・報告・まとめへのつなぎ
+- 判定AIに board（題・出題・最後の本文4,000字まで・講師コメント・コーチへの質問）を足し、boardItems[] を itemId で引く。板の項目があれば文字起こし無しでも判定する。
+- 添削に出す: 講師用 submit ルートで reviewEssayCore を呼んで essays を作る（二重防止）。
+- 生徒の報告に「授業で書いたもの」、指導のまとめの提案に板の要約。
+
+## 順番（各段階で build とエミュレータ確認。ルールのデプロイは確認を取る）
+0. studentView の購読（ルールを親 get() に、フックは張り直し）— 2026-12-11 実施
+1. 本文の書き込みを1本に・整数の版
+2. 板の土台（問題を出す→生徒に出る、面接は質問だけ）— ルール要
+3. 生徒が書く→先生に見える
+4. 途中の文へのコメント
+5. 同時編集・書類の項目
+6. AI コーチ（授業中）・止める・ヒント
+7. 添削に出す・紙の答案を撮る
+8. 判定・報告・まとめ
+9. オンラインの回・スマホの仕上げ（板は CallRoom の兄弟に置く。通話が切れても板を消さない）

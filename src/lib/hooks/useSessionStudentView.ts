@@ -15,12 +15,34 @@ export function useSessionStudentView(sessionId: string | null | undefined) {
 
   useEffect(() => {
     if (!sessionId || !db) return;
-    const ref = doc(db, "sessions", sessionId, "studentView", "live");
-    return onSnapshot(
-      ref,
-      (snap) => setView(snap.exists() ? (snap.data() as SessionStudentView) : null),
-      (err) => console.error("[useSessionStudentView] error:", err)
-    );
+    const firestore = db;
+    const ref = doc(firestore, "sessions", sessionId, "studentView", "live");
+    let unsub: (() => void) | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    let attempt = 0;
+    // 購読がエラーで切れたら、間を空けて張り直す（切れたままだと録音の案内が二度と届かない）
+    const subscribe = () => {
+      unsub = onSnapshot(
+        ref,
+        (snap) => {
+          attempt = 0;
+          setView(snap.exists() ? (snap.data() as SessionStudentView) : null);
+        },
+        (err) => {
+          console.error("[useSessionStudentView] error:", err);
+          if (stopped) return;
+          const wait = Math.min(60_000, 2_000 * 2 ** attempt++);
+          timer = setTimeout(subscribe, wait);
+        }
+      );
+    };
+    subscribe();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      unsub?.();
+    };
   }, [sessionId]);
 
   return view;

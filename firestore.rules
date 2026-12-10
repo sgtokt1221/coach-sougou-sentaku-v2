@@ -156,10 +156,12 @@ service cloud.firestore {
       allow create: if request.auth != null && isAdmin();
 
       // 生徒の画面が読む録音の状態の写し。書くのはサーバー(Admin SDK)だけ。
+      // 写しの中身でなく親のセッションで決める。写しは録音を始めたときに作られるので、
+      // 中身で決めると「まだ無い」写しの購読が拒否されて切れ、録音の案内が届かない。
       match /studentView/{docId} {
         allow read: if request.auth != null && (
-          resource.data.studentId == request.auth.uid ||
-          resource.data.teacherId == request.auth.uid ||
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.studentId == request.auth.uid ||
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.teacherId == request.auth.uid ||
           isSuperAdmin()
         );
         allow write: if false;
