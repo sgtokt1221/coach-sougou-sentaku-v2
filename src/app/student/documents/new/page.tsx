@@ -16,6 +16,7 @@ import {
   STUDENT_RESEARCH_MAX_CHARS,
 } from "@/lib/ai/prompts/shared";
 import { SectionTextarea } from "@/components/documents/SectionTextarea";
+import { UniversityCombobox } from "@/components/documents/UniversityCombobox";
 import {
   ArrowLeft,
   ArrowRight,
@@ -1160,36 +1161,21 @@ export default function NewDocumentPage() {
               <Label htmlFor="otherUniversity" className="text-base font-bold">
                 他の大学・学部
               </Label>
-              <select
+              <UniversityCombobox
                 id="otherUniversity"
-                className={`border-input bg-card focus-visible:ring-ring h-11 w-full rounded-lg border px-3 text-base focus-visible:ring-2 focus-visible:outline-none ${
+                items={allUniversities}
+                selected={
                   selectedUniversity &&
                   !universities.some((u) => isSameUniversity(u))
-                    ? "border-primary ring-primary ring-1"
-                    : ""
-                }`}
-                value={
-                  selectedUniversity
-                    ? `${selectedUniversity.universityId}:${selectedUniversity.facultyId}`
-                    : ""
+                    ? selectedUniversity
+                    : null
                 }
-                onChange={(e) => {
-                  const uni = allUniversities.find(
-                    (u) => `${u.universityId}:${u.facultyId}` === e.target.value
-                  );
-                  if (uni) setSelectedUniversity(uni);
-                }}
-              >
-                <option value="">選択してください</option>
-                {allUniversities.map((u) => (
-                  <option
-                    key={`${u.universityId}:${u.facultyId}`}
-                    value={`${u.universityId}:${u.facultyId}`}
-                  >
-                    {u.universityName} {u.facultyName}
-                  </option>
-                ))}
-              </select>
+                highlighted={
+                  !!selectedUniversity &&
+                  !universities.some((u) => isSameUniversity(u))
+                }
+                onSelect={setSelectedUniversity}
+              />
             </div>
           )}
         </section>
