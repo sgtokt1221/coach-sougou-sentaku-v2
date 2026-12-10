@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
+import {
+  SESSION_CONFLICT_MESSAGE,
+  writeSessionField,
+} from "@/lib/api/session-field-write";
 import type { Session } from "@/lib/types/session";
 import type { PracticeQuestion } from "@/lib/types/growth-report";
 
@@ -96,8 +100,7 @@ export async function PATCH(
     return NextResponse.json({ error: "サーバー設定エラー" }, { status: 500 });
   }
 
-  const ref = adminDb.doc(`sessions/${id}`);
-  const snap = await ref.get();
+  const snap = await adminDb.doc(`sessions/${id}`).get();
   if (!snap.exists) {
     return NextResponse.json({ error: "セッションが見つかりません" }, { status: 404 });
   }
@@ -107,6 +110,7 @@ export async function PATCH(
 
   const body = (await request.json().catch(() => null)) as {
     practiceQuestions?: Array<Partial<PracticeQuestion>>;
+    baseUpdatedAt?: string | null;
   } | null;
   if (!body || !Array.isArray(body.practiceQuestions)) {
     return NextResponse.json({ error: "入力が不正です" }, { status: 400 });
@@ -117,10 +121,19 @@ export async function PATCH(
     .filter((q) => q.title.trim().length > 0)
     .slice(0, 8);
 
-  await ref.set(
-    { practiceQuestions, updatedAt: new Date().toISOString() },
-    { merge: true },
+  const result = await writeSessionField(
+    adminDb,
+    id,
+    "practiceQuestions",
+    body,
+    () => ({ practiceQuestions }),
   );
+  if ("conflict" in result) {
+    return NextResponse.json(
+      { error: SESSION_CONFLICT_MESSAGE, updatedAt: result.conflict },
+      { status: 409 },
+    );
+  }
 
-  return NextResponse.json({ practiceQuestions });
+  return NextResponse.json({ practiceQuestions, updatedAt: result.version });
 }

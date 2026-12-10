@@ -137,6 +137,24 @@ async function main() {
     check("直れば保存する", t.saved.join(",") === "ok");
   }
   {
+    let value = "本文";
+    const saved: string[] = [];
+    const c = new AutosaveController<string>(value, {
+      getValue: () => value,
+      save: async (v) => {
+        saved.push(v);
+      },
+      key: (v) => v.trim(),
+      onStatus: () => {},
+    });
+    value = "本文\n";
+    await c.run();
+    check("key が同じなら（空白だけの違い）保存しない", saved.length === 0);
+    value = "本文2";
+    await c.run();
+    check("key が変われば保存する", saved.join(",") === "本文2");
+  }
+  {
     const t = setup("a");
     check("isDirty 変化なし", !t.c.isDirty("a"));
     check("isDirty 変化あり", t.c.isDirty("b"));

@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { weaknessDocId } from "@/lib/growth/weakness-id";
-import { FieldValue } from "firebase-admin/firestore";
 import { requireRole } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
+import {
+  SESSION_CONFLICT_MESSAGE,
+  writeSessionField,
+} from "@/lib/api/session-field-write";
 import type { Session, LessonDebrief } from "@/lib/types/session";
 
-/** POST /api/admin/sessions/[id]/debrief — 振り返りの merge 更新 + 弱点 DB 連動 */
+/**
+ * POST /api/admin/sessions/[id]/debrief — 振り返りの自動保存。
+ *
+ * 弱点DBへは入れない。打ちかけの文字（「論」「論理」）が別々の弱点として積まれるため。
+ * 講師が1件ずつ確定したときだけ debrief/weakness で入れる。
+ */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -19,8 +26,7 @@ export async function POST(
     return NextResponse.json({ error: "サーバー設定エラー" }, { status: 500 });
   }
 
-  const ref = adminDb.doc(`sessions/${id}`);
-  const snap = await ref.get();
+  const snap = await adminDb.doc(`sessions/${id}`).get();
   if (!snap.exists) {
     return NextResponse.json({ error: "セッションが見つかりません" }, { status: 404 });
   }
@@ -33,75 +39,52 @@ export async function POST(
     newWeaknessAreas?: string[];
     nextAgendaSeed?: string;
     reflectionPoints?: string[];
+    baseUpdatedAt?: string | null;
   } | null;
   if (!body) {
     return NextResponse.json({ error: "入力が不正です" }, { status: 400 });
   }
 
-  const existing: Partial<LessonDebrief> = session.debrief ?? {};
-  const reflectionPoints = Array.isArray(body.reflectionPoints)
-    ? body.reflectionPoints
-        .map((r) => String(r).trim())
-        .filter((r) => r.length > 0)
-        .slice(0, 10)
-    : existing.reflectionPoints ?? [];
-  const mergedAreas = Array.isArray(body.newWeaknessAreas)
-    ? Array.from(
-        new Set(
-          body.newWeaknessAreas
-            .map((a) => String(a).trim())
-            .filter((a) => a.length > 0 && a.length <= 100),
-        ),
-      )
-    : existing.newWeaknessAreas ?? [];
-
-  const patched: LessonDebrief = {
-    notes: typeof body.notes === "string" ? body.notes.slice(0, 3000) : existing.notes ?? "",
-    newWeaknessAreas: mergedAreas,
-    nextAgendaSeed:
-      typeof body.nextAgendaSeed === "string"
-        ? body.nextAgendaSeed.slice(0, 1000)
-        : existing.nextAgendaSeed ?? "",
-    reflectionPoints,
-    capturedAt: new Date().toISOString(),
-  };
-
-  await ref.set(
-    { debrief: patched, updatedAt: new Date().toISOString() },
-    { merge: true },
-  );
-
-  // 新発見弱点の upsert
-  if (mergedAreas.length > 0) {
-    const existingAreas = new Set(existing.newWeaknessAreas ?? []);
-    const freshAreas = mergedAreas.filter((a) => !existingAreas.has(a));
-    const now = new Date();
-    for (const area of freshAreas) {
-      const wref = adminDb.doc(`users/${session.studentId}/weaknesses/${weaknessDocId(area)}`);
-      const wsnap = await wref.get();
-      if (wsnap.exists) {
-        await wref.set(
-          {
-            count: FieldValue.increment(1),
-            lastOccurred: now,
-            source: "both",
-          },
-          { merge: true },
-        );
-      } else {
-        await wref.set({
-          area,
-          count: 1,
-          firstOccurred: now,
-          lastOccurred: now,
-          improving: false,
-          resolved: false,
-          source: "lesson",
-          reminderDismissedAt: null,
-        });
-      }
-    }
+  let patched: LessonDebrief | null = null;
+  const result = await writeSessionField(adminDb, id, "debrief", body, (current) => {
+    const existing: Partial<LessonDebrief> = current.debrief ?? {};
+    // 空行は保存しない。画面は応答で入力欄を置き換えないので、打ちかけの空行は画面に残る
+    const reflectionPoints = Array.isArray(body.reflectionPoints)
+      ? body.reflectionPoints
+          .map((r) => String(r).trim())
+          .filter((r) => r.length > 0)
+          .map((r) => r.slice(0, 300))
+          .slice(0, 10)
+      : existing.reflectionPoints ?? [];
+    const newWeaknessAreas = Array.isArray(body.newWeaknessAreas)
+      ? Array.from(
+          new Set(
+            body.newWeaknessAreas
+              .map((a) => String(a).trim())
+              .filter((a) => a.length > 0 && a.length <= 100),
+          ),
+        )
+      : existing.newWeaknessAreas ?? [];
+    patched = {
+      notes:
+        typeof body.notes === "string" ? body.notes.slice(0, 3000) : existing.notes ?? "",
+      newWeaknessAreas,
+      nextAgendaSeed:
+        typeof body.nextAgendaSeed === "string"
+          ? body.nextAgendaSeed.slice(0, 1000)
+          : existing.nextAgendaSeed ?? "",
+      reflectionPoints,
+      syncedWeaknessAreas: existing.syncedWeaknessAreas ?? [],
+      capturedAt: new Date().toISOString(),
+    };
+    return { debrief: patched };
+  });
+  if ("conflict" in result) {
+    return NextResponse.json(
+      { error: SESSION_CONFLICT_MESSAGE, updatedAt: result.conflict },
+      { status: 409 },
+    );
   }
 
-  return NextResponse.json({ debrief: patched });
+  return NextResponse.json({ debrief: patched, updatedAt: result.version });
 }

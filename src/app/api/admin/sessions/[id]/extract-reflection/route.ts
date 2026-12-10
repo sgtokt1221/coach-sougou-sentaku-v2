@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { bumpFieldVersions } from "@/lib/api/session-field-write";
 import { requireRole } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import { buildLessonReflectionPrompt } from "@/lib/ai/prompts/lesson-reflection";
@@ -94,7 +95,8 @@ export async function POST(
       system: systemPrompt,
       messages: [{ role: "user", content: "JSON のみを出力してください。" }],
     });
-    const rawText = resp.content[0]?.type === "text" ? resp.content[0].text : "";
+    const textBlock = resp.content.find((b) => b.type === "text");
+    const rawText = textBlock?.type === "text" ? textBlock.text : "";
     const jsonStr = extractJsonObject(rawText);
     if (jsonStr) parsed = JSON.parse(jsonStr);
   } catch (err) {
@@ -118,42 +120,60 @@ export async function POST(
           .slice(0, maxItems)
       : [];
 
-  const existing: Partial<LessonDebrief> = session.debrief ?? {};
-  const reflectionPoints = clean(parsed.reflectionPoints, 6, 300);
-  const newWeaknessAreas =
-    existing.newWeaknessAreas && existing.newWeaknessAreas.length > 0
-      ? existing.newWeaknessAreas
-      : clean(parsed.newWeaknessAreas, 6, 100);
-  const nextAgendaSeed =
-    existing.nextAgendaSeed && existing.nextAgendaSeed.trim().length > 0
-      ? existing.nextAgendaSeed
-      : (typeof parsed.nextAgendaSeed === "string"
-          ? parsed.nextAgendaSeed.slice(0, 1000)
-          : "");
-
-  const debrief: LessonDebrief = {
-    notes: existing.notes ?? "",
-    newWeaknessAreas,
-    nextAgendaSeed,
-    reflectionPoints,
-    capturedAt: new Date().toISOString(),
-  };
-
   // 生成に失敗すると空の報告書が返る。空で前の報告書を消さない
   const generated = await summaryPromise;
-  const summary: SessionSummary | null =
+  const generatedSummary: SessionSummary | null =
     generated && generated.overview.trim()
       ? { ...generated, source: "ai" }
       : null;
+  const draft = parsed;
 
-  await ref.set(
-    {
-      debrief,
-      ...(summary ? { summary } : {}),
-      updatedAt: new Date().toISOString(),
-    },
-    { merge: true },
-  );
+  /**
+   * AI を待っている間に講師が書いた内容を消さないよう、書く直前に読み直して重ねる。
+   * - notes・syncedWeaknessAreas は講師のもの。そのまま残す
+   * - nextAgendaSeed / newWeaknessAreas は空のときだけ下書きを入れる
+   * - 報告書は講師が書いたもの（source: "teacher"）なら入れない
+   * 書いた欄の版を進める（開いている画面は次の自動保存で 409 になり、読み直す）。
+   */
+  const written = await adminDb.runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    const current = cur.data() as Session | undefined;
+    const existing: Partial<LessonDebrief> = current?.debrief ?? {};
+    const newWeaknessAreas =
+      existing.newWeaknessAreas && existing.newWeaknessAreas.length > 0
+        ? existing.newWeaknessAreas
+        : clean(draft.newWeaknessAreas, 6, 100);
+    const nextAgendaSeed =
+      existing.nextAgendaSeed && existing.nextAgendaSeed.trim().length > 0
+        ? existing.nextAgendaSeed
+        : typeof draft.nextAgendaSeed === "string"
+          ? draft.nextAgendaSeed.slice(0, 1000)
+          : "";
+    const debrief: LessonDebrief = {
+      notes: existing.notes ?? "",
+      newWeaknessAreas,
+      nextAgendaSeed,
+      reflectionPoints: clean(draft.reflectionPoints, 6, 300),
+      syncedWeaknessAreas: existing.syncedWeaknessAreas ?? [],
+      capturedAt: new Date().toISOString(),
+    };
+    const summary =
+      generatedSummary && current?.summary?.source !== "teacher"
+        ? generatedSummary
+        : null;
+    const now = new Date().toISOString();
+    tx.set(
+      ref,
+      {
+        debrief,
+        ...(summary ? { summary } : {}),
+        updatedAt: now,
+        ...bumpFieldVersions(summary ? ["debrief", "summary"] : ["debrief"], now),
+      },
+      { merge: true },
+    );
+    return { debrief, summary, updatedAt: now };
+  });
 
-  return NextResponse.json({ debrief, summary });
+  return NextResponse.json(written);
 }

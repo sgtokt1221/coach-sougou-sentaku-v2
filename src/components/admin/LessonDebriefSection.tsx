@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ClipboardList,
-  Save,
+  Check,
   Loader2,
   Lightbulb,
   Target,
@@ -22,6 +22,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { authFetch } from "@/lib/api/client";
+import { DraftSaveIndicator } from "@/components/shared/DraftSaveIndicator";
+import { useVersionedField } from "@/hooks/useVersionedField";
+import { versionedSave, type VersionRef } from "@/lib/api/versioned-save";
+import { fetchSessionForEdit } from "@/lib/sessions/edit-client";
 import type { LessonDebrief } from "@/lib/types/session";
 
 /**
@@ -33,11 +37,17 @@ function StringListEditor({
   onChange,
   placeholder,
   maxLength = 300,
+  onCommit,
+  renderAfter,
 }: {
   items: string[];
   onChange: (next: string[]) => void;
   placeholder: string;
   maxLength?: number;
+  /** 1行を打ち終えた（Enter・欄を離れた） */
+  onCommit?: (value: string) => void;
+  /** 行の右に置くもの（確定の状態など） */
+  renderAfter?: (value: string) => React.ReactNode;
 }) {
   return (
     <div className="space-y-1.5">
@@ -56,7 +66,15 @@ function StringListEditor({
             maxLength={maxLength}
             className="flex-1"
             placeholder={placeholder}
+            onBlur={() => onCommit?.(v)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                onCommit?.(v);
+              }
+            }}
           />
+          {renderAfter?.(v)}
           <Button
             variant="ghost"
             size="icon"
@@ -82,50 +100,104 @@ function StringListEditor({
 
 interface Props {
   sessionId: string;
-  initial?: LessonDebrief;
+  debrief?: LessonDebrief;
+  /** sessions.fieldVersions.debrief */
+  version?: string;
   /** 既存の弱点 area 候補 (オートコンプリート用) */
   existingWeaknessAreas?: string[];
-  onChange?: (d: LessonDebrief) => void;
 }
 
-const EMPTY: LessonDebrief = {
-  notes: "",
-  newWeaknessAreas: [],
-  nextAgendaSeed: "",
-  reflectionPoints: [],
-  capturedAt: "",
-};
+interface DebriefForm {
+  notes: string;
+  newWeaknessAreas: string[];
+  nextAgendaSeed: string;
+  reflectionPoints: string[];
+}
 
+function toForm(d?: LessonDebrief): DebriefForm {
+  return {
+    notes: d?.notes ?? "",
+    newWeaknessAreas: d?.newWeaknessAreas ?? [],
+    nextAgendaSeed: d?.nextAgendaSeed ?? "",
+    reflectionPoints: d?.reflectionPoints ?? [],
+  };
+}
+
+/** 保存する中身。空行・前後の空白だけの違いは同じとみなす */
+function toPayload(f: DebriefForm) {
+  const clean = (xs: string[]) => xs.map((x) => x.trim()).filter(Boolean);
+  return {
+    notes: f.notes,
+    newWeaknessAreas: clean(f.newWeaknessAreas),
+    nextAgendaSeed: f.nextAgendaSeed,
+    reflectionPoints: clean(f.reflectionPoints),
+  };
+}
+
+/**
+ * 授業後の振り返り。打ち終わりで自動保存する。
+ * 「新しく見つかった課題」は、1件を打ち終えたとき（Enter・欄を離れる・候補を押す）に
+ * 生徒の弱点DBへ1回だけ入れる。AI の下書きはボタンで確定するまで入れない。
+ */
 export function LessonDebriefSection({
   sessionId,
-  initial,
+  debrief,
+  version,
   existingWeaknessAreas = [],
-  onChange,
 }: Props) {
-  const [state, setState] = useState<LessonDebrief>(initial ?? EMPTY);
-  const [busy, setBusy] = useState<"saving" | null>(null);
-
-  const save = async (override?: Partial<LessonDebrief>) => {
-    setBusy("saving");
-    try {
-      const payload = { ...state, ...override };
-      const res = await authFetch(
+  const save = useCallback(
+    async (f: DebriefForm, v: VersionRef) => {
+      await versionedSave(
         `/api/admin/sessions/${sessionId}/debrief`,
+        toPayload(f),
+        v,
+        "POST"
+      );
+    },
+    [sessionId]
+  );
+  const reload = useCallback(async () => {
+    const s = await fetchSessionForEdit(sessionId);
+    setSynced(s.debrief?.syncedWeaknessAreas ?? []);
+    return { value: toForm(s.debrief), version: s.fieldVersions?.debrief };
+  }, [sessionId]);
+  const { value: state, setValue: setState, autosave, reload: reloadFromServer } =
+    useVersionedField(toForm(debrief), version, save, reload, {
+      saveKey: toPayload,
+    });
+
+  // 弱点DBへ入れた課題
+  const [synced, setSynced] = useState<string[]>(
+    debrief?.syncedWeaknessAreas ?? []
+  );
+  const [syncing, setSyncing] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const commitWeakness = async (raw: string) => {
+    const area = raw.trim();
+    if (!area || synced.includes(area) || syncing) return;
+    setSyncing(area);
+    setSyncError(null);
+    try {
+      // 文字の保存を先に済ませる（課題の一覧と弱点DBがずれないように）
+      await autosave.flush();
+      const res = await authFetch(
+        `/api/admin/sessions/${sessionId}/debrief/weakness`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        },
+          body: JSON.stringify({ area }),
+        }
       );
-      if (!res.ok) throw new Error("保存失敗");
-      const { debrief } = (await res.json()) as { debrief: LessonDebrief };
-      setState(debrief);
-      onChange?.(debrief);
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "課題を保存できませんでした");
+      setSynced((prev) => (prev.includes(area) ? prev : [...prev, area]));
     } catch (err) {
-      console.error(err);
-      alert("保存に失敗しました");
+      setSyncError(
+        err instanceof Error ? err.message : "課題を保存できませんでした"
+      );
     } finally {
-      setBusy(null);
+      setSyncing(null);
     }
   };
 
@@ -136,11 +208,18 @@ export function LessonDebriefSection({
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
         <CardTitle className="flex items-center gap-2 text-base">
           <ClipboardList className="size-4" />
           振り返り
         </CardTitle>
+        <DraftSaveIndicator
+          variant="record"
+          status={autosave.status}
+          lastSavedAt={autosave.lastSavedAt}
+          onRetry={() => void autosave.retry()}
+          onReload={() => void reloadFromServer()}
+        />
       </CardHeader>
       <CardContent className="space-y-5">
         {/* 反省点・課題 */}
@@ -193,7 +272,33 @@ export function LessonDebriefSection({
             }
             placeholder="弱点"
             maxLength={100}
+            onCommit={(v) => void commitWeakness(v)}
+            renderAfter={(v) =>
+              !v.trim() ? null : synced.includes(v.trim()) ? (
+                <span className="flex shrink-0 items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+                  <Check className="size-3.5" />
+                  課題に入れた
+                </span>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void commitWeakness(v)}
+                  disabled={syncing !== null}
+                  className="h-7 shrink-0 px-2 text-xs"
+                >
+                  {syncing === v.trim() ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    "課題に入れる"
+                  )}
+                </Button>
+              )
+            }
           />
+          {syncError && (
+            <p className="text-sm text-rose-600">{syncError}</p>
+          )}
           {suggestions.length > 0 && (
             <div className="flex flex-wrap gap-1">
               <span className="text-[10px] text-muted-foreground mr-1 self-center">
@@ -208,6 +313,7 @@ export function LessonDebriefSection({
                       ...s,
                       newWeaknessAreas: [...s.newWeaknessAreas, a],
                     }));
+                    void commitWeakness(a);
                   }}
                   className="text-[11px] rounded-full border px-2 py-0.5 hover:bg-muted cursor-pointer"
                 >
@@ -229,33 +335,13 @@ export function LessonDebriefSection({
           <Textarea
             value={state.notes}
             onChange={(e) => setState((s) => ({ ...s, notes: e.target.value }))}
+            onBlur={() => void autosave.flush()}
             rows={5}
             maxLength={3000}
             placeholder="今日の授業で印象的だったこと、生徒の反応、気づいたこと..."
           />
         </div>
 
-        <Separator />
-
-        <div className="flex justify-between items-center">
-          <div className="text-xs text-muted-foreground">
-            {state.capturedAt
-              ? `最終保存: ${new Date(state.capturedAt).toLocaleString("ja-JP")}`
-              : "未保存"}
-          </div>
-          <Button
-            onClick={() => save()}
-            disabled={busy !== null}
-            className="cursor-pointer"
-          >
-            {busy === "saving" ? (
-              <Loader2 className="mr-1 size-4 animate-spin" />
-            ) : (
-              <Save className="mr-1 size-4" />
-            )}
-            振り返りを保存
-          </Button>
-        </div>
       </CardContent>
     </Card>
   );

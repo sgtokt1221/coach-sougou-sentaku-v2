@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { bumpFieldVersions } from "@/lib/api/session-field-write";
 import { requireRole } from "@/lib/api/auth";
 import {
   computeEssayAggregate,
@@ -439,12 +440,24 @@ export async function POST(
     practiceQuestionsError = "類題の生成に失敗しました。再生成をお試しください。";
   }
 
+  // 台本と類題の版を進める（古い画面の自動保存が AI の作り直しを黙って上書きしないように）
+  const now = new Date().toISOString();
   await adminDb
     .doc(`sessions/${id}`)
     .set(
-      { prepPlan, practiceQuestions, updatedAt: new Date().toISOString() },
+      {
+        prepPlan,
+        practiceQuestions,
+        updatedAt: now,
+        ...bumpFieldVersions(["prepPlan", "practiceQuestions"], now),
+      },
       { merge: true },
     );
 
-  return NextResponse.json({ prepPlan, practiceQuestions, practiceQuestionsError });
+  return NextResponse.json({
+    prepPlan,
+    practiceQuestions,
+    practiceQuestionsError,
+    updatedAt: now,
+  });
 }

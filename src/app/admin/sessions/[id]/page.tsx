@@ -12,18 +12,13 @@ import {
   Check,
   Share2,
   XCircle,
-  Save,
   User,
   AlertCircle,
   BarChart3,
   FileText,
   Loader2,
-  Printer,
-  Pencil,
-  Sparkles,
 } from "lucide-react";
 import Link from "next/link";
-import { AnimatedButton } from "@/components/shared/AnimatedButton";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { authFetch } from "@/lib/api/client";
 import type {
@@ -41,14 +36,14 @@ import {
   kindToTypeResearch,
   typeResearchToKind,
 } from "@/lib/types/session";
-import type { PracticeQuestion } from "@/lib/types/growth-report";
 
 type GroupSession = Session & GroupSessionFields;
 import type { StudentDetail } from "@/lib/types/admin";
 import { LessonPrepSection } from "@/components/admin/LessonPrepSection";
-import { PracticeQuestionsPanel } from "@/components/admin/PracticeQuestionsPanel";
 import { LessonDebriefSection } from "@/components/admin/LessonDebriefSection";
 import { ManualSummaryCard } from "@/components/admin/ManualSummaryCard";
+import { SessionNotesCard } from "@/components/admin/SessionNotesCard";
+import { SessionPracticeQuestionsCard } from "@/components/admin/SessionPracticeQuestionsCard";
 import { SessionStudentDossier } from "@/components/admin/SessionStudentDossier";
 import { SessionTranscriptCard } from "@/components/admin/SessionTranscriptCard";
 import { PreviousSessionDebriefCard } from "@/components/admin/PreviousSessionDebriefCard";
@@ -84,14 +79,9 @@ export default function AdminSessionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
-  const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
+  const [patchError, setPatchError] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
-  const [pqEditing, setPqEditing] = useState(false);
-  const [pqDraft, setPqDraft] = useState<PracticeQuestion[]>([]);
-  const [pqSaving, setPqSaving] = useState(false);
 
   const [student, setStudent] = useState<StudentDetail | null>(null);
   const [studentLoading, setStudentLoading] = useState(false);
@@ -110,7 +100,6 @@ export default function AdminSessionDetailPage() {
       if (!res.ok) throw new Error();
       const data: Session = await res.json();
       setSession(data);
-      setNotes(data.notes ?? "");
     } catch {
       setSession(null);
     } finally {
@@ -161,8 +150,13 @@ export default function AdminSessionDetailPage() {
     })();
   }, [session?.studentId, session?.type]);
 
+  /**
+   * 状態・種類・共有などの操作。応答の文書をそのまま入れても、入力欄は
+   * 打っている途中なら取り込まない（useVersionedField が版で判断する）。
+   */
   async function patchSession(updates: Partial<Session>) {
     setSaving(true);
+    setPatchError(null);
     try {
       const res = await authFetch(`/api/sessions/${id}`, {
         method: "PATCH",
@@ -172,61 +166,10 @@ export default function AdminSessionDetailPage() {
       if (!res.ok) throw new Error();
       const data: Session = await res.json();
       setSession(data);
-      setNotes(data.notes ?? "");
     } catch {
-      // silent
+      setPatchError("変更を保存できませんでした。もう一度お試しください");
     } finally {
       setSaving(false);
-    }
-  }
-
-  function startPqEdit() {
-    setPqDraft(session?.practiceQuestions ?? []);
-    setPqEditing(true);
-  }
-
-  async function savePracticeQuestions() {
-    if (!session) return;
-    setPqSaving(true);
-    try {
-      const res = await authFetch(
-        `/api/admin/sessions/${id}/practice-questions`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ practiceQuestions: pqDraft }),
-        }
-      );
-      if (!res.ok) throw new Error("保存失敗");
-      const { practiceQuestions } = (await res.json()) as {
-        practiceQuestions: PracticeQuestion[];
-      };
-      setSession({ ...session, practiceQuestions });
-      setPqEditing(false);
-    } catch (err) {
-      console.error("[session] save practice questions failed:", err);
-      alert("類題の保存に失敗しました");
-    } finally {
-      setPqSaving(false);
-    }
-  }
-
-  async function generateSummary() {
-    if (!session) return;
-    setIsGeneratingSummary(true);
-    try {
-      const res = await authFetch(`/api/sessions/${id}/summary`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notes: session.notes, type: session.type }),
-      });
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      setSession({ ...session, summary: data.summary });
-    } catch {
-      // silent
-    } finally {
-      setIsGeneratingSummary(false);
     }
   }
 
@@ -479,6 +422,7 @@ export default function AdminSessionDetailPage() {
               出席に戻す
             </Button>
           )}
+          {(isResearchSession || session.type === "group_review") && (
           <Button
             size="sm"
             variant={session.sharedWithStudent ? "secondary" : "outline"}
@@ -491,6 +435,7 @@ export default function AdminSessionDetailPage() {
             <Share2 className="mr-1 size-4" />
             {session.sharedWithStudent ? "報告書を共有中" : "報告書を共有"}
           </Button>
+          )}
           {session.type !== "group_review" && (
             <Button
               size="sm"
@@ -502,37 +447,18 @@ export default function AdminSessionDetailPage() {
             </Button>
           )}
         </div>
+        {patchError && <p className="text-sm text-rose-600">{patchError}</p>}
       </CardContent>
     </Card>
   );
 
   // メモ (1 対 1 は右カラム末尾、グループは単一カラム末尾で共用)
   const memoCard = (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">メモ</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <textarea
-          className="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-24 w-full rounded-md border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
-          placeholder="メモを入力..."
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-        <AnimatedButton
-          size="sm"
-          status={saving ? "loading" : saved ? "success" : "idle"}
-          idleText="保存"
-          idleIcon={<Save className="size-4" />}
-          onStatusReset={() => setSaved(false)}
-          onClick={() => {
-            setSaved(false);
-            patchSession({ notes }).then(() => setSaved(true));
-          }}
-          disabled={saving || notes === (session.notes ?? "")}
-        />
-      </CardContent>
-    </Card>
+    <SessionNotesCard
+      sessionId={id}
+      notes={session.notes}
+      version={session.fieldVersions?.notes}
+    />
   );
 
   return (
@@ -609,103 +535,48 @@ export default function AdminSessionDetailPage() {
             <PreviousSessionDebriefCard sessionId={id} />
             <LessonPrepSection
               sessionId={id}
-              initial={session.prepPlan}
-              onChange={(plan) => setSession({ ...session, prepPlan: plan })}
-              onPracticeQuestionsChange={(qs) =>
-                setSession({ ...session, practiceQuestions: qs })
+              plan={session.prepPlan}
+              version={session.fieldVersions?.prepPlan}
+              onGenerated={({ prepPlan, practiceQuestions, updatedAt }) =>
+                setSession((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        prepPlan,
+                        practiceQuestions,
+                        fieldVersions: {
+                          ...prev.fieldVersions,
+                          ...(updatedAt
+                            ? { prepPlan: updatedAt, practiceQuestions: updatedAt }
+                            : {}),
+                        },
+                      }
+                    : prev
+                )
               }
             />
             {session.studentId && (
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Sparkles className="size-4 text-emerald-600" />
-                    今日使う類題
-                  </CardTitle>
-                  <div className="flex items-center gap-1">
-                    {!pqEditing &&
-                      (session.practiceQuestions?.length ?? 0) > 0 && (
-                        <>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={startPqEdit}
-                            className="cursor-pointer"
-                          >
-                            <Pencil className="mr-1 size-3" />
-                            編集
-                          </Button>
-                          <Button
-                            asChild
-                            variant="outline"
-                            size="sm"
-                            className="cursor-pointer"
-                          >
-                            <Link
-                              href={`/admin/sessions/${id}/practice-sheet?mode=both`}
-                              target="_blank"
-                            >
-                              <Printer className="mr-1 size-3" />
-                              問題用紙
-                            </Link>
-                          </Button>
-                        </>
-                      )}
-                    {pqEditing && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setPqEditing(false)}
-                          disabled={pqSaving}
-                          className="cursor-pointer"
-                        >
-                          キャンセル
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={savePracticeQuestions}
-                          disabled={pqSaving}
-                          className="cursor-pointer"
-                        >
-                          {pqSaving ? (
-                            <Loader2 className="mr-1 size-3 animate-spin" />
-                          ) : (
-                            <Save className="mr-1 size-3" />
-                          )}
-                          保存
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <PracticeQuestionsPanel
-                    questions={session.practiceQuestions ?? []}
-                    studentId={session.studentId}
-                    contextType="session"
-                    contextId={id}
-                    canAssign
-                    editing={pqEditing}
-                    value={pqDraft}
-                    onChange={setPqDraft}
-                  />
-                </CardContent>
-              </Card>
+              <SessionPracticeQuestionsCard
+                sessionId={id}
+                studentId={session.studentId}
+                questions={session.practiceQuestions ?? []}
+                version={session.fieldVersions?.practiceQuestions}
+              />
             )}
+            {/* AI の下書きが届いたら、打っている途中でなければ取り込む（版で判断） */}
             <LessonDebriefSection
-              // AI の下書きが届いたら作り直して表示する（initial は最初の1回しか読まない）
-              key={`debrief-${session.debrief?.capturedAt ?? ""}`}
               sessionId={id}
-              initial={session.debrief}
+              debrief={session.debrief}
+              version={session.fieldVersions?.debrief}
               existingWeaknessAreas={[]}
-              onChange={(d) => setSession({ ...session, debrief: d })}
             />
             <ManualSummaryCard
-              key={`summary-${session.summary?.generatedAt ?? ""}`}
               sessionId={id}
-              initial={session.summary}
-              onSaved={(summary) => setSession({ ...session, summary })}
+              summary={session.summary}
+              version={session.fieldVersions?.summary}
+              sharedWithStudent={session.sharedWithStudent}
+              sharedSummary={session.sharedSummary}
+              onShare={(share) => patchSession({ sharedWithStudent: share })}
             />
             <SessionTranscriptCard transcript={session.lessonTranscript} />
             {memoCard}

@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   NotebookPen,
   Sparkles,
   RefreshCw,
   Loader2,
-  Save,
   Pencil,
   Check,
   AlertTriangle,
@@ -22,30 +21,80 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { authFetch } from "@/lib/api/client";
+import { DraftSaveIndicator } from "@/components/shared/DraftSaveIndicator";
+import { useVersionedField } from "@/hooks/useVersionedField";
+import { versionedSave, type VersionRef } from "@/lib/api/versioned-save";
+import { fetchSessionForEdit } from "@/lib/sessions/edit-client";
 import type { LessonPrepPlan } from "@/lib/types/session";
 import type { PracticeQuestion } from "@/lib/types/growth-report";
 import { LogoLoader } from "@/components/shared/StartupLoader";
 
 interface Props {
   sessionId: string;
-  initial?: LessonPrepPlan;
-  onChange?: (plan: LessonPrepPlan) => void;
-  /** 台本とセット生成された類題を親へ伝播する (generate 時のみ) */
-  onPracticeQuestionsChange?: (qs: PracticeQuestion[]) => void;
+  plan?: LessonPrepPlan;
+  /** sessions.fieldVersions.prepPlan */
+  version?: string;
+  /** AI で作り直したとき。台本・類題と、それぞれの版を親へ伝える */
+  onGenerated?: (result: {
+    prepPlan: LessonPrepPlan;
+    practiceQuestions: PracticeQuestion[];
+    updatedAt?: string;
+  }) => void;
 }
 
-/** セッション画面の「レッスン台本」セクション */
+/** 保存する中身。空行・前後の空白だけの違いは同じとみなす */
+function toPayload(p?: LessonPrepPlan) {
+  const clean = (xs: string[] = []) => xs.map((x) => x.trim()).filter(Boolean);
+  return {
+    theme: (p?.theme ?? "").trim(),
+    goal: (p?.goal ?? "").trim(),
+    questions: clean(p?.questions),
+    cautions: clean(p?.cautions),
+  };
+}
+
+/**
+ * セッション画面の「レッスン台本」セクション。
+ * 「編集」で入力欄を開き、打ち終わりで自動保存する（保存ボタンは無い）。
+ */
 export function LessonPrepSection({
   sessionId,
-  initial,
-  onChange,
-  onPracticeQuestionsChange,
+  plan: serverPlan,
+  version,
+  onGenerated,
 }: Props) {
-  const [plan, setPlan] = useState<LessonPrepPlan | undefined>(initial);
-  const [busy, setBusy] = useState<"generating" | "saving" | null>(null);
+  const [busy, setBusy] = useState<"generating" | null>(null);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<LessonPrepPlan | undefined>(initial);
   const [pqWarning, setPqWarning] = useState<string | null>(null);
+
+  const save = useCallback(
+    async (p: LessonPrepPlan | undefined, v: VersionRef) => {
+      if (!p) return;
+      await versionedSave(
+        `/api/admin/sessions/${sessionId}/prep-plan`,
+        toPayload(p),
+        v
+      );
+    },
+    [sessionId]
+  );
+  const reload = useCallback(async () => {
+    const s = await fetchSessionForEdit(sessionId);
+    return { value: s.prepPlan, version: s.fieldVersions?.prepPlan };
+  }, [sessionId]);
+  const {
+    value: draft,
+    setValue: setDraft,
+    autosave,
+    reload: reloadFromServer,
+  } = useVersionedField<LessonPrepPlan | undefined>(
+    serverPlan,
+    version,
+    save,
+    reload,
+    { saveKey: toPayload, enabled: Boolean(serverPlan) }
+  );
+  const plan = draft;
 
   const generate = async (regenerate = false) => {
     setBusy("generating");
@@ -62,17 +111,20 @@ export function LessonPrepSection({
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "生成に失敗");
       }
-      const { prepPlan, practiceQuestions, practiceQuestionsError } =
+      const { prepPlan, practiceQuestions, practiceQuestionsError, updatedAt } =
         (await res.json()) as {
           prepPlan: LessonPrepPlan;
           practiceQuestions?: PracticeQuestion[];
           practiceQuestionsError?: string;
+          updatedAt?: string;
         };
-      setPlan(prepPlan);
-      setDraft(prepPlan);
       setEditing(false);
-      onChange?.(prepPlan);
-      onPracticeQuestionsChange?.(practiceQuestions ?? []);
+      // 親が新しい版を渡し直すので、入力欄はそこで取り込まれる
+      onGenerated?.({
+        prepPlan,
+        practiceQuestions: practiceQuestions ?? [],
+        updatedAt,
+      });
       // 台本は保存済みだが類題が生成できなかった場合は握り潰さず警告する
       setPqWarning(
         practiceQuestionsError && (practiceQuestions?.length ?? 0) === 0
@@ -82,37 +134,6 @@ export function LessonPrepSection({
     } catch (err) {
       console.error(err);
       alert(err instanceof Error ? err.message : "AI 生成に失敗しました");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const save = async () => {
-    if (!draft) return;
-    setBusy("saving");
-    try {
-      const res = await authFetch(
-        `/api/admin/sessions/${sessionId}/prep-plan`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            goal: draft.goal,
-            questions: draft.questions,
-            cautions: draft.cautions,
-            theme: draft.theme ?? "",
-          }),
-        },
-      );
-      if (!res.ok) throw new Error("保存失敗");
-      const { prepPlan } = (await res.json()) as { prepPlan: LessonPrepPlan };
-      setPlan(prepPlan);
-      setDraft(prepPlan);
-      setEditing(false);
-      onChange?.(prepPlan);
-    } catch (err) {
-      console.error(err);
-      alert("保存に失敗しました");
     } finally {
       setBusy(null);
     }
@@ -168,15 +189,21 @@ export function LessonPrepSection({
             </Badge>
           )}
         </CardTitle>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          {plan && (
+            <DraftSaveIndicator
+              variant="record"
+              status={autosave.status}
+              lastSavedAt={autosave.lastSavedAt}
+              onRetry={() => void autosave.retry()}
+              onReload={() => void reloadFromServer()}
+            />
+          )}
           {plan && !editing && (
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                setDraft(plan);
-                setEditing(true);
-              }}
+              onClick={() => setEditing(true)}
               className="cursor-pointer"
             >
               <Pencil className="mr-1 size-3" />
@@ -367,27 +394,14 @@ export function LessonPrepSection({
             </div>
             <div className="flex justify-end gap-2">
               <Button
-                variant="outline"
                 onClick={() => {
-                  setDraft(plan);
+                  void autosave.flush();
                   setEditing(false);
                 }}
-                disabled={busy !== null}
                 className="cursor-pointer"
               >
-                キャンセル
-              </Button>
-              <Button
-                onClick={save}
-                disabled={busy !== null}
-                className="cursor-pointer"
-              >
-                {busy === "saving" ? (
-                  <Loader2 className="mr-1 size-4 animate-spin" />
-                ) : (
-                  <Save className="mr-1 size-4" />
-                )}
-                保存
+                <Check className="mr-1 size-4" />
+                閉じる
               </Button>
             </div>
           </div>

@@ -34,6 +34,11 @@ export interface AutosaveControllerDeps<T> {
   onStatus: (status: AutosaveStatus, savedAt?: Date) => void;
   /** 未保存の変更があるかが変わりうるときに呼ばれる */
   onDirty?: (dirty: boolean) => void;
+  /**
+   * 保存上の中身。これが同じなら変更とみなさない（空白・空行だけの違いで保存しないなど）。
+   * 省略時は値そのもの。
+   */
+  key?: (value: T) => unknown;
   /** 失敗のあと自動で1回だけ再試行するまでの時間(ms) */
   retryDelay?: number;
 }
@@ -54,7 +59,11 @@ export class AutosaveController<T> {
     initial: T,
     private deps: AutosaveControllerDeps<T>
   ) {
-    this.baseline = serializeAutosaveValue(initial);
+    this.baseline = this.serialize(initial);
+  }
+
+  private serialize(value: T): string {
+    return serializeAutosaveValue(this.deps.key ? this.deps.key(value) : value);
   }
 
   setDeps(deps: AutosaveControllerDeps<T>) {
@@ -63,7 +72,7 @@ export class AutosaveController<T> {
 
   /** この値を「保存済み」として扱う（読み込み直後・AIが書いた値の取り込み・衝突の解消）。 */
   setBaseline(value: T) {
-    this.baseline = serializeAutosaveValue(value);
+    this.baseline = this.serialize(value);
     this.conflict = false;
     this.retried = false;
     this.clearRetry();
@@ -72,7 +81,7 @@ export class AutosaveController<T> {
   }
 
   isDirty(value: T): boolean {
-    return serializeAutosaveValue(value) !== this.baseline;
+    return this.serialize(value) !== this.baseline;
   }
 
   get hasConflict(): boolean {
@@ -122,7 +131,7 @@ export class AutosaveController<T> {
   private async saveOnce() {
     if (this.conflict) return;
     const value = this.deps.getValue();
-    const snapshot = serializeAutosaveValue(value);
+    const snapshot = this.serialize(value);
     if (snapshot === this.baseline) return;
     if (this.deps.isValid && !this.deps.isValid(value)) {
       this.deps.onStatus("invalid");

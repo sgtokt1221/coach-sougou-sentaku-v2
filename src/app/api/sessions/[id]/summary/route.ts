@@ -38,9 +38,14 @@ export async function POST(
 
     // 以前はクライアント SDK で書いており、サーバーでは未ログイン扱いで
     // ルールに拒否され、保存されないまま成功を返していた
-    await ref.update({ summary, updatedAt: new Date().toISOString() });
+    const now = new Date().toISOString();
+    await ref.update({
+      summary,
+      updatedAt: now,
+      "fieldVersions.summary": now,
+    });
 
-    return NextResponse.json({ summary });
+    return NextResponse.json({ summary, updatedAt: now });
   } catch (error) {
     console.error("Session summary error:", error);
     return NextResponse.json({ error: "報告書の生成に失敗しました" }, { status: 500 });

@@ -1,19 +1,27 @@
 "use client";
 
-import { useState } from "react";
-import { FileText, Loader2, Save } from "lucide-react";
-import { toast } from "sonner";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCallback, useState } from "react";
+import { FileText, Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
-import { authFetch } from "@/lib/api/client";
+import { DraftSaveIndicator } from "@/components/shared/DraftSaveIndicator";
+import { useVersionedField } from "@/hooks/useVersionedField";
+import { versionedSave, type VersionRef } from "@/lib/api/versioned-save";
+import { fetchSessionForEdit } from "@/lib/sessions/edit-client";
 import type { SessionSummary } from "@/lib/types/session";
 
 interface Props {
   sessionId: string;
-  initial?: SessionSummary;
-  onSaved?: (summary: SessionSummary) => void;
+  summary?: SessionSummary;
+  /** sessions.fieldVersions.summary */
+  version?: string;
+  sharedWithStudent: boolean;
+  /** 生徒に送った写し */
+  sharedSummary?: SessionSummary;
+  /** 共有する・やめる。送る前に未保存分を保存してから呼ぶ */
+  onShare: (share: boolean) => Promise<void>;
 }
 
 /** 改行区切りテキスト → 配列（空行除去） */
@@ -24,70 +32,123 @@ function toLines(text: string): string[] {
     .filter(Boolean);
 }
 
+interface SummaryForm {
+  overview: string;
+  topics: string;
+  strengths: string;
+  improvements: string;
+  actions: string;
+}
+
+function toForm(s?: SessionSummary): SummaryForm {
+  return {
+    overview: s?.overview ?? "",
+    topics: (s?.topicsDiscussed ?? []).join("\n"),
+    strengths: (s?.strengths ?? []).join("\n"),
+    improvements: (s?.improvements ?? []).join("\n"),
+    actions: (s?.actionItems ?? []).map((a) => a.task).join("\n"),
+  };
+}
+
+/** 保存する中身。空白・空行だけの違いは同じとみなす（AI の下書きを講師のものにしない） */
+function toPayload(f: SummaryForm) {
+  return {
+    overview: f.overview.trim(),
+    topicsDiscussed: toLines(f.topics),
+    strengths: toLines(f.strengths),
+    improvements: toLines(f.improvements),
+    actionTasks: toLines(f.actions),
+  };
+}
+
 /**
  * 指導報告書(SessionSummary)のカード。生徒に共有するのはこれ。
- * 録音した回は文字起こしから AI が下書きし（extract-reflection）、講師が直して保存する。
- * 録音が無い回は手で書く。保存した報告書は source: "teacher" になり、AI の下書きで上書きされない。
- * 保存は PATCH /api/sessions/[id] の summary フィールドへ。
+ * 録音した回は文字起こしから AI が下書きし（extract-reflection）、講師が直す。
+ * 打ち終わりで自動保存し、中身を変えたら source: "teacher" になって AI の下書きで上書きされない。
+ * 生徒に見えるのは「報告書を共有」を押したときの写し（sharedSummary）なので、直している途中は見えない。
  */
-export function ManualSummaryCard({ sessionId, initial, onSaved }: Props) {
-  const [overview, setOverview] = useState(initial?.overview ?? "");
-  const [topics, setTopics] = useState((initial?.topicsDiscussed ?? []).join("\n"));
-  const [strengths, setStrengths] = useState((initial?.strengths ?? []).join("\n"));
-  const [improvements, setImprovements] = useState(
-    (initial?.improvements ?? []).join("\n"),
+export function ManualSummaryCard({
+  sessionId,
+  summary,
+  version,
+  sharedWithStudent,
+  sharedSummary,
+  onShare,
+}: Props) {
+  const [sharing, setSharing] = useState(false);
+  const save = useCallback(
+    async (f: SummaryForm, v: VersionRef) => {
+      await versionedSave(
+        `/api/admin/sessions/${sessionId}/fields`,
+        { field: "summary", value: toPayload(f) },
+        v
+      );
+    },
+    [sessionId]
   );
-  const [actions, setActions] = useState(
-    (initial?.actionItems ?? []).map((a) => a.task).join("\n"),
-  );
-  const [saving, setSaving] = useState(false);
+  const reload = useCallback(async () => {
+    const s = await fetchSessionForEdit(sessionId);
+    return { value: toForm(s.summary), version: s.fieldVersions?.summary };
+  }, [sessionId]);
 
-  const save = async () => {
-    setSaving(true);
+  const { value: form, setValue, autosave, reload: reloadFromServer } =
+    useVersionedField(toForm(summary), version, save, reload, {
+      saveKey: toPayload,
+    });
+
+  const set = (key: keyof SummaryForm) => (text: string) =>
+    setValue((f) => ({ ...f, [key]: text }));
+
+  const payload = toPayload(form);
+  const hasContent = Boolean(
+    payload.overview ||
+      payload.topicsDiscussed.length ||
+      payload.strengths.length ||
+      payload.improvements.length ||
+      payload.actionTasks.length
+  );
+  /** 送ったあとに直したか（送り直すまで生徒には前の内容が見えている） */
+  const changedSinceShared =
+    sharedWithStudent &&
+    !!sharedSummary &&
+    JSON.stringify(toPayload(toForm(sharedSummary))) !== JSON.stringify(payload);
+
+  const share = async (next: boolean) => {
+    setSharing(true);
     try {
-      const summary: SessionSummary = {
-        overview: overview.trim(),
-        topicsDiscussed: toLines(topics),
-        strengths: toLines(strengths),
-        improvements: toLines(improvements),
-        actionItems: toLines(actions).map((task) => ({
-          task,
-          assignee: "student" as const,
-          completed: false,
-        })),
-        generatedAt: new Date().toISOString(),
-        source: "teacher",
-      };
-      // status は送らない（送るとサーバ側でAI自動生成が上書きするため）
-      const res = await authFetch(`/api/sessions/${sessionId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ summary }),
-      });
-      if (!res.ok) throw new Error();
-      toast.success("指導報告書を保存しました");
-      onSaved?.(summary);
-    } catch {
-      toast.error("保存に失敗しました");
+      // 打ち終わり前の文字を残したまま送らない
+      if (next) await autosave.flush();
+      await onShare(next);
     } finally {
-      setSaving(false);
+      setSharing(false);
     }
   };
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
         <CardTitle className="flex items-center gap-2 text-base">
           <FileText className="size-4" />
           指導報告書
         </CardTitle>
+        <DraftSaveIndicator
+          variant="record"
+          status={autosave.status}
+          lastSavedAt={autosave.lastSavedAt}
+          onRetry={() => void autosave.retry()}
+          onReload={() => void reloadFromServer()}
+        />
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-1.5">
-          <label className="text-sm font-medium">概要</label>
+          <label htmlFor="summary-overview" className="text-sm font-medium">
+            概要
+          </label>
           <Textarea
-            value={overview}
-            onChange={(e) => setOverview(e.target.value)}
+            id="summary-overview"
+            value={form.overview}
+            onChange={(e) => set("overview")(e.target.value)}
+            onBlur={() => void autosave.flush()}
             rows={3}
             maxLength={1000}
             placeholder="この回の要点を1〜3文で"
@@ -97,49 +158,63 @@ export function ManualSummaryCard({ sessionId, initial, onSaved }: Props) {
         <Separator />
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">扱った話題</label>
-            <Textarea
-              value={topics}
-              onChange={(e) => setTopics(e.target.value)}
-              rows={4}
-              placeholder={"例) 小論文添削を週1で継続\n予備知識はネタインプットで補う"}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">生徒へのアクション</label>
-            <Textarea
-              value={actions}
-              onChange={(e) => setActions(e.target.value)}
-              rows={4}
-              placeholder={"例) 週1で小論文添削に取り組む\n自己分析を進める"}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">良かった点</label>
-            <Textarea
-              value={strengths}
-              onChange={(e) => setStrengths(e.target.value)}
-              rows={3}
-              placeholder="任意"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">改善点</label>
-            <Textarea
-              value={improvements}
-              onChange={(e) => setImprovements(e.target.value)}
-              rows={3}
-              placeholder="任意"
-            />
-          </div>
+          {(
+            [
+              ["topics", "扱った話題", 4],
+              ["actions", "生徒へのアクション", 4],
+              ["strengths", "良かった点", 3],
+              ["improvements", "改善点", 3],
+            ] as const
+          ).map(([key, label, rows]) => (
+            <div key={key} className="space-y-1.5">
+              <label htmlFor={`summary-${key}`} className="text-sm font-medium">
+                {label}
+              </label>
+              <Textarea
+                id={`summary-${key}`}
+                value={form[key]}
+                onChange={(e) => set(key)(e.target.value)}
+                onBlur={() => void autosave.flush()}
+                rows={rows}
+              />
+            </div>
+          ))}
         </div>
 
-        <div className="flex justify-end">
-          <Button onClick={save} disabled={saving} className="gap-1.5">
-            {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-            報告書を保存
-          </Button>
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+          {sharedWithStudent && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void share(false)}
+              disabled={sharing}
+            >
+              共有をやめる
+            </Button>
+          )}
+          {(!sharedWithStudent || changedSinceShared) && (
+            <Button
+              size="sm"
+              onClick={() => void share(true)}
+              disabled={
+                sharing ||
+                !hasContent ||
+                autosave.status === "conflict" ||
+                autosave.status === "error"
+              }
+              className="gap-1.5"
+            >
+              {sharing ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Send className="size-4" />
+              )}
+              {sharedWithStudent ? "直した内容を送り直す" : "生徒に送る"}
+            </Button>
+          )}
+          {sharedWithStudent && !changedSinceShared && (
+            <span className="text-muted-foreground text-sm">生徒に送りました</span>
+          )}
         </div>
       </CardContent>
     </Card>

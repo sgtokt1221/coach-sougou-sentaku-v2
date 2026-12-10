@@ -85,6 +85,17 @@ export interface Session {
   /** 話者分離した授業記録 (講師/生徒を時系列マージした文字起こし) */
   lessonTranscript?: LessonTranscriptRecord;
   sharedWithStudent: boolean;
+  /**
+   * 生徒に送った報告書の写し。生徒の画面はこれを読む（summary は講師が自動保存で直している途中の版）。
+   * 無い回（この仕組みより前に共有した回）は summary を読む。
+   */
+  sharedSummary?: SessionSummary;
+  /**
+   * 欄ごとの版（ISO 文字列）。自動保存はこれを送り、保存先の方が新しければ 409 で断る。
+   * 文書全体の updatedAt は録音などほかの書き込みでも進むので、欄ごとに持つ。
+   * 欄を書く経路（AI の下書きを含む）は必ず該当する版を進める。
+   */
+  fieldVersions?: Partial<Record<SessionVersionedField, string>>;
   // Group review fields
   theme?: string;
   targetWeakness?: string;
@@ -99,6 +110,15 @@ export interface Session {
   createdAt: string;
   updatedAt: string;
 }
+
+/** 欄ごとに版を持つ（自動保存する）セッションの欄 */
+export type SessionVersionedField =
+  | "notes"
+  | "summary"
+  | "debrief"
+  | "prepPlan"
+  | "practiceQuestions"
+  | "researchTeacherComment";
 
 export interface SessionSummary {
   overview: string;
@@ -160,6 +180,11 @@ export interface LessonDebrief {
   nextAgendaSeed: string;
   /** AI が文字起こしから抽出した反省点/課題 (次回授業の反省点として表示・台本に反映) */
   reflectionPoints?: string[];
+  /**
+   * 生徒の弱点DBへ入れた newWeaknessAreas。講師が1件ずつ確定したものだけが入る。
+   * 自動保存（打ちかけの文字）と AI の下書きは弱点DBへ入れない。同じ名前は二度数えない。
+   */
+  syncedWeaknessAreas?: string[];
   /** 最終更新時刻 ISO */
   capturedAt: string;
 }

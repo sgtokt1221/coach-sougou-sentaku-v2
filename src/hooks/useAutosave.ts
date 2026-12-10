@@ -34,6 +34,8 @@ export interface UseAutosaveOptions<T> {
   flushOnHide?: boolean;
   /** false を返す値は保存しない（必須の欄が空など）。status は "invalid" になる */
   isValid?: (value: T) => boolean;
+  /** 保存上の中身。これが同じなら変更とみなさない（空白だけの違いで保存しないなど） */
+  saveKey?: (value: T) => unknown;
 }
 
 /**
@@ -60,6 +62,7 @@ export function useAutosave<T>(
   const valueRef = useRef(value);
   const saveFnRef = useRef(saveFn);
   const isValidRef = useRef(opts?.isValid);
+  const saveKeyRef = useRef(opts?.saveKey);
   const enabledRef = useRef(enabled);
   const flushOnUnmountRef = useRef(flushOnUnmount);
   const armedRef = useRef(false);
@@ -70,6 +73,7 @@ export function useAutosave<T>(
     valueRef.current = value;
     saveFnRef.current = saveFn;
     isValidRef.current = opts?.isValid;
+    saveKeyRef.current = opts?.saveKey;
     enabledRef.current = enabled;
     flushOnUnmountRef.current = flushOnUnmount;
   });
@@ -80,6 +84,7 @@ export function useAutosave<T>(
         save: (v) => saveFnRef.current(v),
         getValue: () => valueRef.current,
         isValid: (v) => (isValidRef.current ? isValidRef.current(v) : true),
+        key: (v) => (saveKeyRef.current ? saveKeyRef.current(v) : v),
         onStatus: (s, savedAt) => {
           setStatus(s);
           if (savedAt) setLastSavedAt(savedAt);

@@ -359,11 +359,22 @@ export function SessionLifecycleBar({
         const exData = (await ex.json()) as {
           debrief: Session["debrief"];
           summary?: Session["summary"] | null;
+          updatedAt?: string;
         };
+        // 書いた欄の版も渡す（版が変わると、打っている途中でない入力欄が下書きを取り込む）
         next = {
           ...next,
           ...(exData.debrief ? { debrief: exData.debrief } : {}),
           ...(exData.summary ? { summary: exData.summary } : {}),
+          fieldVersions: {
+            ...next.fieldVersions,
+            ...(exData.updatedAt && exData.debrief
+              ? { debrief: exData.updatedAt }
+              : {}),
+            ...(exData.updatedAt && exData.summary
+              ? { summary: exData.updatedAt }
+              : {}),
+          },
         };
         onSessionUpdate(next);
       }

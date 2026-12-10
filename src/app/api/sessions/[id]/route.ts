@@ -5,6 +5,7 @@ import { generateSessionSummary } from "@/lib/ai/generate-session-summary";
 import { requireRole, scopeStudentById } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import { sanitizeForStudent } from "@/lib/api/session-sanitize";
+import type { SessionVersionedField } from "@/lib/types/session";
 
 export async function GET(
   request: NextRequest,
@@ -99,10 +100,35 @@ export async function PATCH(
     );
     if (denied) return denied;
     // 誰の・どの塾の面談かを決める項目は書き換えさせない（他塾の生徒へ付け替えられた）
-    for (const key of ["id", "studentId", "createdByAdminId", "organizationId", "createdAt"]) {
+    for (const key of [
+      "id",
+      "studentId",
+      "createdByAdminId",
+      "organizationId",
+      "createdAt",
+      // 版と生徒に送った写しはサーバーだけが書く
+      "fieldVersions",
+      "sharedSummary",
+    ]) {
       delete updates[key];
     }
-    const updatePayload: Record<string, unknown> = { ...updates, updatedAt: new Date().toISOString() };
+    const nowIso = new Date().toISOString();
+    const updatePayload: Record<string, unknown> = { ...updates, updatedAt: nowIso };
+    /**
+     * 欄ごとの版を持つ欄をこの経路で書いたら版を進める。進めないと、その欄を
+     * 自動保存している別の画面が古い内容で黙って上書きする。
+     */
+    const versioned: SessionVersionedField[] = (
+      ["notes", "summary", "researchTeacherComment"] as const
+    ).filter((k) => k in updates);
+    /**
+     * 「報告書を共有」を押したときの報告書を写しとして残す。生徒はこの写しを読む。
+     * 共有したあとに講師が直しても、送り直すまで生徒には見えない。
+     */
+    if (updates.sharedWithStudent === true) {
+      const toShare = updates.summary ?? prevData.summary;
+      if (toShare) updatePayload.sharedSummary = toShare;
+    }
 
     // セッション完了時にサマリーを自動生成。材料がメモしか無いので、メモがあり
     // 報告書がまだ無いときだけ。録音した回は文字起こしの後（extract-reflection）で作る
@@ -118,12 +144,14 @@ export async function PATCH(
           type: prevData.type,
         });
         updatePayload.summary = summary;
+        versioned.push("summary");
         // 自動公開はしない。講師がレビュー後「報告書を共有」を押して公開する。
       } catch (err) {
         console.warn("Auto summary generation failed:", err);
       }
     }
 
+    for (const f of versioned) updatePayload[`fieldVersions.${f}`] = nowIso;
     await ref.update(updatePayload);
     const updated = await ref.get();
     return NextResponse.json({ id: updated.id, ...updated.data() });
