@@ -52,6 +52,7 @@ import { SessionClassScript } from "@/components/admin/SessionClassScript";
 import { SessionWeaknessPanel } from "@/components/admin/SessionWeaknessPanel";
 import { CoachingSummaryCard } from "@/components/admin/CoachingSummaryCard";
 import { CoachingProposalCard } from "@/components/admin/CoachingProposalCard";
+import { SessionJudgmentCard } from "@/components/admin/SessionJudgmentCard";
 import {
   Tabs,
   TabsList,
@@ -642,6 +643,13 @@ export default function AdminSessionDetailPage() {
                 visited={visitedStages.has("review")}
                 className="space-y-6 pt-2"
               >
+                <SessionJudgmentCard
+                  sessionId={id}
+                  canJudge={
+                    !!session.prepPlan &&
+                    (session.lessonTranscript?.segments?.length ?? 0) > 0
+                  }
+                />
                 {/* AI の下書きが届いたら、打っている途中でなければ取り込む（版で判断） */}
                 <LessonDebriefSection
                   sessionId={id}

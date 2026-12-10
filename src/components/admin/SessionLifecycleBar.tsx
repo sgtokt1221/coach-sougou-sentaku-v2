@@ -22,6 +22,10 @@ import {
   coachingProposalKey,
   requestCoachingProposal,
 } from "@/components/admin/CoachingProposalCard";
+import {
+  requestSessionJudgment,
+  sessionJudgmentKey,
+} from "@/components/admin/SessionJudgmentCard";
 import { useSessionRecorder } from "@/lib/audio/useSessionRecorder";
 import type { Session } from "@/lib/types/session";
 
@@ -383,7 +387,14 @@ export function SessionLifecycleBar({
           },
         };
         onSessionUpdate(next);
-        // 指導のまとめの書き換え案は裏で作る（時間がかかるので授業の完了を待たせない）
+        // 授業の判定と指導のまとめの書き換え案は裏で作る（時間がかかるので授業の完了を待たせない）
+        if (next.prepPlan) {
+          void requestSessionJudgment(sessionId)
+            .then((judgment) =>
+              swrMutate(sessionJudgmentKey(sessionId), { judgment }, { revalidate: false })
+            )
+            .catch((err) => console.error("[session-judgment]", err));
+        }
         const studentId = base.studentId;
         if (studentId) {
           void requestCoachingProposal(studentId, sessionId)
