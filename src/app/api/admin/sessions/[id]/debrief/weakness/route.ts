@@ -2,13 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { requireRole } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
-import {
-  loadWeaknessRecords,
-  saveWeaknessRecords,
-} from "@/lib/growth/weakness-store";
-import { weaknessDocId } from "@/lib/growth/weakness-id";
+import { addLessonWeakness } from "@/lib/growth/weakness-store";
 import type { Session } from "@/lib/types/session";
-import type { WeaknessRecord } from "@/lib/types/growth";
 
 /**
  * POST /api/admin/sessions/[id]/debrief/weakness — 授業で見つけた課題を1件、生徒の弱点DBへ入れる。
@@ -66,34 +61,7 @@ export async function POST(
   }
 
   try {
-    const loaded = await loadWeaknessRecords(adminDb, session.studentId);
-    const id0 = weaknessDocId(area);
-    const now = new Date();
-    let found = false;
-    const after: WeaknessRecord[] = loaded.records.map((w) => {
-      if (weaknessDocId(w.area) !== id0) return w;
-      found = true;
-      return {
-        ...w,
-        count: w.count + 1,
-        lastOccurred: now,
-        source: w.source === "lesson" ? "lesson" : "both",
-      };
-    });
-    if (!found) {
-      after.push({
-        area,
-        count: 1,
-        firstOccurred: now,
-        lastOccurred: now,
-        improving: false,
-        resolved: false,
-        source: "lesson",
-        reminderDismissedAt: null,
-        archivedAt: null,
-      });
-    }
-    await saveWeaknessRecords(adminDb, session.studentId, loaded, after);
+    await addLessonWeakness(adminDb, session.studentId, area);
     return NextResponse.json({ area, synced: true, added: true });
   } catch (err) {
     console.error("[debrief/weakness] failed:", err);

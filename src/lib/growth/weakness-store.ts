@@ -49,6 +49,61 @@ function fromDoc(w: DocData): WeaknessRecord {
       ? { recentHits: (w.recentHits as unknown[]).map((x) => (x ? 1 : 0)) }
       : {}),
     ...(typeof w.missStreak === "number" ? { missStreak: w.missStreak } : {}),
+    ...readStudentQuote(w.studentQuote),
+    ...readTeacherFields(w),
+  };
+}
+
+function readStudentQuote(v: unknown): Pick<WeaknessRecord, "studentQuote"> {
+  const q = v as { text?: unknown; essayId?: unknown; at?: unknown } | null;
+  if (!q || typeof q.text !== "string" || !q.text) return {};
+  return {
+    studentQuote: {
+      text: q.text,
+      ...(typeof q.essayId === "string" ? { essayId: q.essayId } : {}),
+      at: toDate(q.at) ?? new Date(),
+    },
+  };
+}
+
+const STAGES = new Set(["critical", "warning", "improving", "resolved"]);
+
+function readTeacherFields(w: DocData): Partial<WeaknessRecord> {
+  const o = w.stageOverride as
+    | { stage?: unknown; setBy?: unknown; setAt?: unknown }
+    | null
+    | undefined;
+  return {
+    ...(typeof w.displayName === "string" && w.displayName
+      ? { displayName: w.displayName }
+      : {}),
+    ...(o && typeof o.stage === "string" && STAGES.has(o.stage)
+      ? {
+          stageOverride: {
+            stage: o.stage as NonNullable<WeaknessRecord["stageOverride"]>["stage"],
+            setBy: String(o.setBy ?? ""),
+            setAt: toDate(o.setAt) ?? new Date(),
+          },
+        }
+      : {}),
+    ...(toDate(w.hiddenAt) ? { hiddenAt: toDate(w.hiddenAt) } : {}),
+    ...(toDate(w.teacherUpdatedAt)
+      ? { teacherUpdatedAt: toDate(w.teacherUpdatedAt)! }
+      : {}),
+  };
+}
+
+/**
+ * 講師の項目（呼び名・段階・非表示）。提出の保存では、既にある文書には書かない。
+ * 提出が読んでから書くまでのあいだに講師が直すと、読んだときの古い値で
+ * 上書きしてしまうため（merge なので書かなければ残る）。
+ */
+function teacherFieldsDoc(w: WeaknessRecord): DocData {
+  return {
+    ...(w.displayName ? { displayName: w.displayName } : {}),
+    ...(w.stageOverride ? { stageOverride: w.stageOverride } : {}),
+    ...(w.hiddenAt ? { hiddenAt: w.hiddenAt } : {}),
+    ...(w.teacherUpdatedAt ? { teacherUpdatedAt: w.teacherUpdatedAt } : {}),
   };
 }
 
@@ -103,6 +158,7 @@ function toDoc(w: WeaknessRecord): DocData {
     ...(w.categoryId ? { categoryId: w.categoryId } : {}),
     ...(w.canonicalId ? { canonicalId: w.canonicalId } : {}),
     ...(w.lastExample ? { lastExample: w.lastExample } : {}),
+    ...(w.studentQuote ? { studentQuote: w.studentQuote } : {}),
   };
 }
 
@@ -123,14 +179,112 @@ export async function saveWeaknessRecords(
   const col = db.collection(`users/${uid}/weaknesses`);
   const batch = db.batch();
   const keep = new Set<string>();
+  const existing = new Set(before.docIds);
   for (const w of after) {
     const id = weaknessDocId(w.area);
     keep.add(id);
-    batch.set(col.doc(id), toDoc(w), { merge: true });
+    // 新しくできた文書（統合先・ID の作り直し）にだけ講師の項目を引き継ぐ
+    const data = existing.has(id)
+      ? toDoc(w)
+      : { ...toDoc(w), ...teacherFieldsDoc(w) };
+    batch.set(col.doc(id), data, { merge: true });
   }
   for (const id of before.docIds) {
     if (keep.has(id)) continue;
     batch.delete(col.doc(id));
   }
   await batch.commit();
+}
+
+/** 講師の画面から直せる項目。null は外す */
+export interface WeaknessTeacherPatch {
+  displayName?: string | null;
+  stage?: NonNullable<WeaknessRecord["stageOverride"]>["stage"] | null;
+  hidden?: boolean;
+}
+
+export type TeacherPatchResult =
+  | { ok: true; version: string }
+  | { ok: false; reason: "not_found" }
+  | { ok: false; reason: "conflict"; version: string | null };
+
+/**
+ * 講師の項目だけを直す。トランザクションで版（teacherUpdatedAt）を確かめ、update() で書く。
+ * 統合で文書が消えていたら not_found（set merge で空の文書を作り直さない）。
+ */
+export async function updateWeaknessTeacherFields(
+  db: Firestore,
+  uid: string,
+  docId: string,
+  patch: WeaknessTeacherPatch,
+  base: { baseUpdatedAt?: unknown },
+  setBy: string
+): Promise<TeacherPatchResult> {
+  const { staleVersion } = await import("@/lib/api/version-guard");
+  const { FieldValue } = await import("firebase-admin/firestore");
+  const ref = db.doc(`users/${uid}/weaknesses/${docId}`);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { ok: false, reason: "not_found" } as const;
+    const current = snap.data()?.teacherUpdatedAt ?? null;
+    const stale = staleVersion(base, current);
+    if (stale !== null) {
+      return { ok: false, reason: "conflict", version: stale } as const;
+    }
+    const now = new Date();
+    const update: DocData = { teacherUpdatedAt: now };
+    if (patch.displayName !== undefined) {
+      const name = patch.displayName?.trim();
+      update.displayName = name ? name : FieldValue.delete();
+    }
+    if (patch.stage !== undefined) {
+      update.stageOverride = patch.stage
+        ? { stage: patch.stage, setBy, setAt: now }
+        : FieldValue.delete();
+    }
+    if (patch.hidden !== undefined) {
+      update.hiddenAt = patch.hidden ? now : FieldValue.delete();
+    }
+    tx.update(ref, update);
+    return { ok: true, version: now.toISOString() } as const;
+  });
+}
+
+/**
+ * 講師が授業で見つけた課題を1件入れる。同じ名前があれば回数を1つ足す。
+ * 名前は講師が書いたまま使う（正規化で汎用の名前に寄せない）。
+ */
+export async function addLessonWeakness(
+  db: Firestore,
+  uid: string,
+  area: string
+): Promise<void> {
+  const loaded = await loadWeaknessRecords(db, uid);
+  const id0 = weaknessDocId(area);
+  const now = new Date();
+  let found = false;
+  const after: WeaknessRecord[] = loaded.records.map((w) => {
+    if (weaknessDocId(w.area) !== id0) return w;
+    found = true;
+    return {
+      ...w,
+      count: w.count + 1,
+      lastOccurred: now,
+      source: w.source === "lesson" ? "lesson" : "both",
+    };
+  });
+  if (!found) {
+    after.push({
+      area,
+      count: 1,
+      firstOccurred: now,
+      lastOccurred: now,
+      improving: false,
+      resolved: false,
+      source: "lesson",
+      reminderDismissedAt: null,
+      archivedAt: null,
+    });
+  }
+  await saveWeaknessRecords(db, uid, loaded, after);
 }

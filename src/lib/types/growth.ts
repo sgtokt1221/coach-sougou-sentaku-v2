@@ -56,10 +56,54 @@ export interface WeaknessRecord {
    * WEAKNESS_RESOLVE_STREAK に達したら resolved にする（再び指摘されたら戻る）。
    */
   missStreak?: number;
+  /**
+   * この弱点が出た答案の、生徒本人の文（直近1件）。答案本文（ocrText）に
+   * そのまま含まれることを確かめたものだけを入れる。AI の指摘文（lastExample）とは別。
+   */
+  studentQuote?: WeaknessStudentQuote;
+  /**
+   * 講師が付けた呼び名。表示だけに使い、数える・束ねるのは area / canonicalId のまま
+   * （呼び名で束ねると回数が割れる）。
+   */
+  displayName?: string;
+  /** 講師が決めた段階。計算した段階より優先し、講師が外すまで残る */
+  stageOverride?: WeaknessStageOverride;
+  /** 講師が講師の画面で隠した時刻 */
+  hiddenAt?: Date | null;
+  /** 講師の項目（呼び名・段階・非表示）の版。PATCH の baseUpdatedAt と比べる */
+  teacherUpdatedAt?: Date;
   /** 表示用（API が付ける。保存しない）: カードに出す1行の説明 */
   description?: string;
   /** 表示用（API が付ける。保存しない）: 層か面接か */
   group?: WeaknessGroupKey;
+}
+
+export interface WeaknessStudentQuote {
+  text: string;
+  /** 引用元の答案 */
+  essayId?: string;
+  at: Date;
+}
+
+export interface WeaknessStageOverride {
+  stage: WeaknessReminderLevel;
+  setBy: string;
+  setAt: Date;
+}
+
+/** 段階の名前（講師の画面に出す） */
+export const WEAKNESS_STAGE_LABELS: Record<WeaknessReminderLevel, string> = {
+  critical: "重要",
+  warning: "注意",
+  improving: "改善中",
+  resolved: "解決",
+};
+
+/** 講師の上書きを優先した段階。講師の画面でだけ使う（生徒の画面は計算どおり） */
+export function effectiveWeaknessStage(
+  w: WeaknessRecord
+): WeaknessReminderLevel | null {
+  return w.stageOverride?.stage ?? getWeaknessReminderLevel(w);
 }
 
 /** 段階の判定に使う直近の提出数 */

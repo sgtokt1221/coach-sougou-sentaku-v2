@@ -234,6 +234,36 @@ function mergeGroup(
     source: mergedSource,
     reminderDismissedAt: dismissed,
     archivedAt: allArchived ? latest.archivedAt : undefined,
+    ...mergeTeacherFields(group),
+  };
+}
+
+/**
+ * 統合で吸収される文書の講師の項目・本人の文を、統合先へ引き継ぐ。
+ * 呼び名と段階は講師が最後に直したもの、非表示は全件が非表示のときだけ、
+ * 本人の文は一番新しいもの。引き継がないと、統合のたびに講師の直しが消える。
+ */
+function mergeTeacherFields(group: WeaknessRecord[]): Partial<WeaknessRecord> {
+  const byTeacher = [...group]
+    .filter((w) => w.teacherUpdatedAt)
+    .sort(
+      (a, b) =>
+        new Date(b.teacherUpdatedAt!).getTime() -
+        new Date(a.teacherUpdatedAt!).getTime()
+    );
+  const named = byTeacher.find((w) => w.displayName);
+  const staged = byTeacher.find((w) => w.stageOverride);
+  const allHidden = group.every((w) => !!w.hiddenAt);
+  const quote = group
+    .map((w) => w.studentQuote)
+    .filter((q): q is NonNullable<WeaknessRecord["studentQuote"]> => !!q)
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())[0];
+  return {
+    displayName: named?.displayName,
+    stageOverride: staged?.stageOverride,
+    hiddenAt: allHidden ? group[0].hiddenAt : undefined,
+    teacherUpdatedAt: byTeacher[0]?.teacherUpdatedAt,
+    studentQuote: quote,
   };
 }
 
@@ -296,6 +326,11 @@ export interface UpdateWeaknessOptions {
    * ラベルが見出し語で決まらないときの正規化の手がかりにも使う。
    */
   detailHints?: Map<string, string>;
+  /**
+   * area → 生徒本人の文（答案本文に含まれることを確かめたもの）。
+   * 呼び出し元が student-quote.ts で作る。無い弱点は前の本人の文を残す。
+   */
+  quoteHints?: Map<string, { text: string; essayId?: string }>;
   /** 提出の時刻。作り直し（過去の提出の再生）で当時の時刻を入れる */
   now?: Date;
   /**
@@ -365,6 +400,7 @@ export function updateWeaknessRecords(
     categoryHints,
     canonicalHints,
     detailHints,
+    quoteHints,
   } = options;
   const now = options.now ?? new Date();
   /**
@@ -397,7 +433,8 @@ export function updateWeaknessRecords(
   const bump = (
     idx: number,
     fallbackCategory: WeaknessRecord["categoryId"],
-    example?: string
+    example?: string,
+    quote?: WeaknessRecord["studentQuote"]
   ) => {
     const w = updated[idx];
     const mergedSource: WeaknessRecord["source"] =
@@ -408,6 +445,8 @@ export function updateWeaknessRecords(
       lastOccurred: now,
       // 直近の例を上書きする（同じラベルでも今回の答案の話に差し替わる）
       ...(example ? { lastExample: example } : {}),
+      // 本人の文が取れなかった提出では、前の本人の文を残す
+      ...(quote ? { studentQuote: quote } : {}),
       improving: false,
       resolved: false,
       archivedAt: undefined, // 再指摘されたので復活
@@ -421,6 +460,10 @@ export function updateWeaknessRecords(
 
   for (const tag of tags) {
     const detail = detailHints?.get(tag);
+    const hint = quoteHints?.get(tag);
+    const quote: WeaknessRecord["studentQuote"] = hint
+      ? { text: hint.text, ...(hint.essayId ? { essayId: hint.essayId } : {}), at: now }
+      : undefined;
     const entry = resolveCanonical(tag, {
       categoryHint: resolveCategory(tag),
       aiCanonicalId: canonicalHints?.get(tag) ?? null,
@@ -435,7 +478,7 @@ export function updateWeaknessRecords(
 
       const idx = byCanonical.get(entry.id);
       if (idx !== undefined) {
-        bump(idx, entry.category, detail);
+        bump(idx, entry.category, detail, quote);
         continue;
       }
       // 新規 (正規ラベルで作成)
@@ -451,6 +494,7 @@ export function updateWeaknessRecords(
         reminderDismissedAt: null,
         categoryId: entry.category,
         ...(detail ? { lastExample: detail } : {}),
+        ...(quote ? { studentQuote: quote } : {}),
         recentHits: [1],
         missStreak: 0,
       };
@@ -480,7 +524,7 @@ export function updateWeaknessRecords(
 
     const exactIdx = byArea.get(tag);
     if (exactIdx !== undefined) {
-      bump(exactIdx, resolveCategory(tag), detail);
+      bump(exactIdx, resolveCategory(tag), detail, quote);
       continue;
     }
 
@@ -496,7 +540,7 @@ export function updateWeaknessRecords(
     if (match) {
       const idx = updated.findIndex((w) => w.area === match.area);
       if (idx !== -1) {
-        bump(idx, newCategory, detail);
+        bump(idx, newCategory, detail, quote);
         if (process.env.NODE_ENV !== "production") {
           console.log(
             `[weakness merge] "${tag}" → "${updated[idx].area}" (similarity=${match.score.toFixed(2)}, category=${newCategory})`
@@ -518,6 +562,7 @@ export function updateWeaknessRecords(
       reminderDismissedAt: null,
       categoryId: newCategory,
       ...(detail ? { lastExample: detail } : {}),
+      ...(quote ? { studentQuote: quote } : {}),
       recentHits: [1],
       missStreak: 0,
     });

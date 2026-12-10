@@ -60,11 +60,20 @@ export function useVersionedField<T>(
     adopt(serverValueRef.current, serverVersion);
   }, [serverVersion, adopt]);
 
+  const getVersion = useCallback(() => versionRef.current, []);
+
   /** 衝突したときに読み直す（打っていた内容は捨てて、サーバーの内容にする） */
   const reloadFromServer = useCallback(async () => {
     const fresh = await reload();
     adopt(fresh.value, fresh.version);
   }, [reload, adopt]);
 
-  return { value, setValue, autosave, reload: reloadFromServer };
+  return {
+    value,
+    setValue,
+    autosave,
+    reload: reloadFromServer,
+    /** 同じ版を使うほかの操作（段階の変更など）を versionedSave で送るときに渡す。操作の中で呼ぶ */
+    getVersion,
+  };
 }

@@ -49,6 +49,7 @@ import { SessionTranscriptCard } from "@/components/admin/SessionTranscriptCard"
 import { PreviousSessionDebriefCard } from "@/components/admin/PreviousSessionDebriefCard";
 import { SessionLifecycleBar } from "@/components/admin/SessionLifecycleBar";
 import { SessionClassScript } from "@/components/admin/SessionClassScript";
+import { SessionWeaknessPanel } from "@/components/admin/SessionWeaknessPanel";
 import {
   Tabs,
   TabsList,
@@ -585,6 +586,9 @@ export default function AdminSessionDetailPage() {
                 visited={visitedStages.has("prep")}
                 className="space-y-6 pt-2"
               >
+                {session.studentId && (
+                  <SessionWeaknessPanel studentId={session.studentId} />
+                )}
                 <PreviousSessionDebriefCard sessionId={id} />
                 <LessonPrepSection
                   sessionId={id}
@@ -623,6 +627,9 @@ export default function AdminSessionDetailPage() {
                 className="space-y-6 pt-2"
               >
                 <SessionClassScript plan={session.prepPlan} />
+                {session.studentId && (
+                  <SessionWeaknessPanel studentId={session.studentId} compact />
+                )}
                 {memoCard}
               </LazyKeepTabsContent>
               <LazyKeepTabsContent

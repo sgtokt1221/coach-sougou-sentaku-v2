@@ -20,9 +20,11 @@ import {
   hintsFromIssues,
 } from "../src/lib/growth/analyze";
 import {
+  effectiveWeaknessStage,
   getWeaknessReminderLevel,
   type WeaknessRecord,
 } from "../src/lib/types/growth";
+import { quoteFromMessage } from "../src/lib/growth/student-quote";
 
 let checks = 0;
 function check(name: string, fn: () => void) {
@@ -332,6 +334,90 @@ check("同じ場所名の指摘が2件あっても、両方の弱点が積まれ
     areas.join(" / ")
   );
   assert.equal(out.length, 2, areas.join(" / "));
+});
+
+// --- 講師の項目（呼び名・段階・非表示）と生徒本人の文 ---------------------------
+check("加算されても講師の呼び名・段階は残り、回数は1だけ増える", () => {
+  const before = rec({
+    area: WEAK.label,
+    canonicalId: WEAK.id,
+    count: 3,
+    displayName: "数字の出どころが無い",
+    stageOverride: { stage: "resolved", setBy: "t1", setAt: T0 },
+    teacherUpdatedAt: T0,
+  });
+  const [after] = updateWeaknessRecords([before], [WEAK.label], {
+    source: "essay",
+    now: day(1),
+  }).filter((w) => w.area === WEAK.label);
+  assert.equal(after.count, 4);
+  assert.equal(after.displayName, "数字の出どころが無い");
+  assert.equal(after.stageOverride?.stage, "resolved");
+  // 再指摘されても講師の段階が優先される（講師が外すまで）
+  assert.equal(effectiveWeaknessStage(after), "resolved");
+});
+
+check("統合されても講師の呼び名・段階・本人の文が統合先に残る", () => {
+  const variant = "根拠となるデータが不足";
+  const recs = updateWeaknessRecords(
+    [
+      rec({ area: WEAK.label, count: 3, lastOccurred: day(2) }),
+      rec({
+        area: variant,
+        count: 2,
+        lastOccurred: day(1),
+        displayName: "データの裏付けなし",
+        stageOverride: { stage: "warning", setBy: "t1", setAt: day(1) },
+        teacherUpdatedAt: day(1),
+        studentQuote: { text: "多くの人がそう思っている。", at: day(1) },
+      }),
+    ],
+    [],
+    { source: "interview", now: day(3) }
+  );
+  assert.equal(recs.length, 1);
+  const w = find(recs, WEAK.label);
+  assert.equal(w.count, 5);
+  assert.equal(w.displayName, "データの裏付けなし");
+  assert.equal(w.stageOverride?.stage, "warning");
+  assert.equal(w.studentQuote?.text, "多くの人がそう思っている。");
+});
+
+check("非表示は統合する全件が隠れているときだけ残る", () => {
+  const variant = "根拠となるデータが不足";
+  const recs = updateWeaknessRecords(
+    [
+      rec({ area: WEAK.label, count: 1 }),
+      rec({ area: variant, count: 1, hiddenAt: day(1), teacherUpdatedAt: day(1) }),
+    ],
+    [],
+    { source: "interview", now: day(2) }
+  );
+  assert.equal(find(recs, WEAK.label).hiddenAt, undefined);
+});
+
+check("本人の文は取れた提出で置き換わり、取れなかった提出では前のものが残る", () => {
+  const base = rec({ area: WEAK.label, canonicalId: WEAK.id });
+  let [w] = updateWeaknessRecords([base], [WEAK.label], {
+    source: "essay",
+    now: day(1),
+    quoteHints: new Map([[WEAK.label, { text: "みんながそう言っている。", essayId: "e1" }]]),
+  }).filter((x) => x.area === WEAK.label);
+  assert.equal(w.studentQuote?.text, "みんながそう言っている。");
+  assert.equal(w.studentQuote?.essayId, "e1");
+  [w] = updateWeaknessRecords([w], [WEAK.label], { source: "essay", now: day(2) }).filter(
+    (x) => x.area === WEAK.label
+  );
+  assert.equal(w.studentQuote?.text, "みんながそう言っている。");
+});
+
+check("指摘文の引用は答案本文にあるときだけ本人の文になる", () => {
+  const essay = "私は賛成だ。\n多くの人が便利だと\n感じているからだ。しかし課題もある。";
+  // 改行をまたいでも、引用を含む本文の1文を返す
+  const q = quoteFromMessage("「多くの人が便利だと感じている」は根拠が無い", essay);
+  assert.ok(q?.includes("感じているからだ"), String(q));
+  // 本文に無い引用（AI の言い換え）は採らない
+  assert.equal(quoteFromMessage("「誰もが便利だと考えている」は根拠が無い", essay), null);
 });
 
 console.log(`verify-weakness-records: ${checks} checks passed`);

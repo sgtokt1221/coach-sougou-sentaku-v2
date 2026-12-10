@@ -1,5 +1,6 @@
 import { pickFocus } from "@/lib/essay/result-focus";
 import { withTeacherEdits } from "@/lib/essay/teacher-edits";
+import { pickStudentQuotes } from "@/lib/growth/student-quote";
 import { NextRequest, NextResponse } from "next/server";
 import {
   isMachineOnlyWeakness,
@@ -391,6 +392,14 @@ export async function POST(request: NextRequest) {
       detailHints,
     } = hintsFromIssues(feedback.repeatedIssues);
 
+    // 弱点ごとの生徒本人の文（講師の画面に出す）。取れなくても添削は返す
+    const quoteHints = await pickStudentQuotes({
+      essayText: ocrText,
+      essayId,
+      tags: weaknessTags,
+      detailHints,
+    });
+
     // 弱点レコードを更新し成長イベントを生成
     const updatedWeaknesses = updateWeaknessRecords(
       loadedWeaknesses?.records ?? [],
@@ -399,6 +408,7 @@ export async function POST(request: NextRequest) {
         source: "essay",
         categoryHints,
         detailHints,
+        quoteHints,
         // ブロック課題のやり直しは答案全体を見ていない（講座の提出と同じ扱い）
         countMisses: !partial,
       }
