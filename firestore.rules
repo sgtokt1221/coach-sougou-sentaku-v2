@@ -13,11 +13,11 @@ service cloud.firestore {
       );
 
       // 弱点サブコレクション
+      // 書くのはサーバー(Admin SDK)だけ。回数・段階・講師の上書きを生徒が書き換えられないように。
+      // 読み書きの正本は src/lib/growth/weakness-store.ts
       match /weaknesses/{weaknessId} {
         allow read: if request.auth != null && canManageUser(userId);
-        allow write: if request.auth != null && (
-          request.auth.uid == userId || isSuperAdmin() || isManagerOf(userId)
-        );
+        allow write: if false;
       }
 
       // 小論文サブコレクション
