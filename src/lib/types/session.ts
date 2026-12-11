@@ -40,6 +40,10 @@ export interface Session {
   status: SessionStatus;
   /** 自己探究授業セッション（生徒が教える回）。true のとき生徒側で探究パネルを表示 */
   isResearch?: boolean;
+  /** 毎週の授業の登録から作った回の登録ID（recurringClassTemplates） */
+  recurringTemplateId?: string | null;
+  /** 毎週の授業として作ったときの日（YYYY-MM-DD）。動かしても変えない。作り直しの判定に使う */
+  occurrenceDate?: string | null;
   /** 探究セッションに対する講師の所見（自由コメント。生徒にも表示） */
   researchTeacherComment?: string;
   /** 探究授業中に生徒が端末から入力する内容（講師セッションへライブ反映） */

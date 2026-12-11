@@ -189,6 +189,7 @@ AI呼び出しは .env.local の ANTHROPIC_API_KEY をそのまま使うので�
 - **FCMトークンは端末（ブラウザ）を指す。利用者ではない。** 同じ端末で別アカウントにログインすると同じトークンが両方の uid に登録され、A宛の通知がいまBが使っている端末に出る（本番で1トークンが生徒3人に跨っていた。送信ログは成功のままなので気づけない）。登録時に持ち主台帳 `fcmTokenOwners/{sha256(token)}` で前の持ち主の登録を消し、ログアウト時は必ず登録解除と `deleteToken()` を行う（サインアウトの**前**。後ではIDトークンが取れない）。点検は `scripts/audit-fcm-tokens.ts`。
 - SWR のキャッシュは `SwrCacheProvider` の独自 provider が持つ。`import { mutate } from "swr"` の mutate はそこへ届かず、読み直しが黙って起きない。`useSWRConfig().mutate` か `useAuthSWR` の戻り値の mutate を使う。
 - コーチ→生徒の1通（チャット・FB）を届ける処理は `deliverCoachFeedback`（`src/lib/chat/coach-feedback.ts`）だけにする。予約送信（`users/*/scheduledFeedback`）は Cloud Tasks が予約時刻に `/api/cron/scheduled-feedback` を叩いて同じ関数で届ける。`CLOUD_TASKS_QUEUE` と `CRON_SECRET` が無ければ予約は 503 で断る。書類の承認/差し戻しを予約するときは `documentReview` を付け、状態の変更も配信時に `applyDocumentReview` で行う（先に状態だけ変えると、コメントより前に生徒へ見える）。
+- 毎週の授業（`recurringClassTemplates`）から作った回には `recurringTemplateId` / `occurrenceDate` を付け、作り直しの判定は「登録×週」で見る（`src/lib/recurring-class/generate.ts`）。毎週の回を作る・消す新しい経路も同じ印を書き、消すときは登録の `skippedDates` に日を足す（書かないと動かした回・消した回が次の一括作成で黙って作り直される）。
 - **背面の PWA はページ側の判定が動かない**。ウィンドウは残ったままページだけ凍結され、FCM は「見えている」と判断して転送するため、ページに任せるとどこにも出ない。操作中かどうかは `WindowClient.focused` で見る（`visibilityState` は凍結中も visible のことがあり当てにならない）
 
 ## 8. Current State / Known Issues

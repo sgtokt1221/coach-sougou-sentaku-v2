@@ -1,3 +1,4 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import type { Session } from "@/lib/types/session";
 import { sessionEndTime, shouldMarkEnded } from "@/lib/types/session";
@@ -124,6 +125,9 @@ export async function PATCH(
       // カレンダーの予定は calendar-event の経路だけが書く
       "calendarEventId",
       "calendarOwnerUid",
+      // 毎週の授業のどの回か（作り直しの判定に使う）は一括作成だけが書く
+      "recurringTemplateId",
+      "occurrenceDate",
     ]) {
       delete updates[key];
     }
@@ -265,6 +269,13 @@ export async function DELETE(
     );
     if (denied) return denied;
     const data = snap.data() as Session;
+    // 毎週の授業の回なら、その日を登録の「作らない日」に、何より先に足す（足さないと次の一括作成で作り直される）
+    if (data.recurringTemplateId && data.occurrenceDate) {
+      const tpl = adminDb.doc(`recurringClassTemplates/${data.recurringTemplateId}`);
+      if ((await tpl.get()).exists) {
+        await tpl.update({ skippedDates: FieldValue.arrayUnion(data.occurrenceDate) });
+      }
+    }
     // Google カレンダーの予定も消す（残すと生徒のカレンダーに無い授業が残る）。失敗しても授業は消す
     if (data.calendarEventId) {
       try {

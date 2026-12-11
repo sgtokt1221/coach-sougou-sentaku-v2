@@ -659,6 +659,37 @@ async function main() {
     for (const [id, data] of sched) {
       await db.doc(`sessions/${id}`).set({ ...base, ...data });
     }
+
+    // 毎週の授業（定期授業）。渡辺 結衣は無い（「毎週の授業がない生徒」に出る）。
+    // 以前の登録（種類 coaching）と止めている登録も1件ずつ
+    const tplBase = {
+      organizationId: EMU_ORG_ID,
+      createdByAdminId: adminUid,
+      type: "general",
+      isResearch: false,
+      format: "offline",
+      duration: 60,
+      active: true,
+      skippedDates: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    const tpls: Array<[string, Record<string, unknown>]> = [
+      ["emu-tpl-hina", { studentId: hinaUid, studentName: "高橋 陽菜", teacherId: adminUid, teacherName: "検証 管理者", weekday: 4, startTime: "17:00" }],
+      ["emu-tpl-ren", { studentId: renUid, studentName: "伊藤 蓮", teacherId: teacherUid, teacherName: "佐藤 講師", weekday: 2, startTime: "16:00", format: "online", isResearch: true, duration: 90 }],
+      ["emu-tpl-legacy", { studentId: hinaUid, studentName: "高橋 陽菜", teacherId: adminUid, teacherName: "検証 管理者", weekday: 6, startTime: "11:00", type: "coaching", isResearch: undefined, skippedDates: undefined }],
+      ["emu-tpl-stopped", { studentId: renUid, studentName: "伊藤 蓮", teacherId: teacherUid, teacherName: "佐藤 講師", weekday: 5, startTime: "19:00", active: false }],
+    ];
+    const oldTpls = await db.collection("recurringClassTemplates").where("organizationId", "==", EMU_ORG_ID).get();
+    for (const d of oldTpls.docs) await d.ref.delete();
+    for (const [id, data] of tpls) {
+      // undefined は「その項目が無い以前の登録」の意味（Firestore は undefined を書けないので外す）
+      const doc = Object.fromEntries(Object.entries({ ...tplBase, ...data, id }).filter(([, v]) => v !== undefined));
+      await db.doc(`recurringClassTemplates/${id}`).set(doc);
+    }
+    // 前の試験で一括作成した回は消す（作り直しを確かめるため）
+    const made = await db.collection("sessions").where("recurringTemplateId", ">=", "").get();
+    for (const d of made.docs) await d.ref.delete();
   }
 
   console.log("投入しました。");

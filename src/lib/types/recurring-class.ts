@@ -1,14 +1,23 @@
 // src/lib/types/recurring-class.ts
 import type { SessionType } from "@/lib/types/session";
 
-/** 1:1 定期授業テンプレ。Firestore: recurringClassTemplates/{id} */
+/**
+ * 毎週の授業（定期授業）の登録。Firestore: recurringClassTemplates/{id}
+ * ここから毎月の回を作る。作った回には recurringTemplateId / occurrenceDate を付ける。
+ */
 export interface RecurringClassTemplate {
   id: string;
   studentId: string;
   studentName: string;
+  /** 空なら講師を決めていない（作った回に「講師を決める」が出る） */
   teacherId: string;
   teacherName: string;
-  type: SessionType; // 1:1系のみ（group_review不可）
+  /** 以前の登録は coaching。作る回はどれも「面談」（general）にする */
+  type: SessionType;
+  /** 探究授業 */
+  isResearch?: boolean;
+  /** 作らない日（作った回を消した日。消した回を次の一括作成で作り直さないため） */
+  skippedDates?: string[];
   weekday: number; // 0=日 .. 6=土
   startTime: string; // "HH:MM"
   duration?: number | null;
@@ -32,6 +41,9 @@ export interface ClosureDay {
 
 /** 生成の元になるスロット */
 export interface GenSlot {
+  templateId: string;
+  isResearch: boolean;
+  skippedDates: string[];
   studentId: string;
   studentName: string;
   teacherId: string;
@@ -49,12 +61,15 @@ export interface GenPreviewItem {
   teacherName: string;
   type: SessionType;
   scheduledAt: string; // `${date}T${startTime}:00`
+  occurrenceDate: string;
   slot: GenSlot;
 }
 
 export interface GenResult {
   toCreate: GenPreviewItem[];
   skippedClosure: GenPreviewItem[];
+  /** 消した回の週（登録の skippedDates） */
+  skippedDeleted: GenPreviewItem[];
   skippedDuplicate: GenPreviewItem[];
 }
 
