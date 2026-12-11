@@ -17,7 +17,7 @@ import LessonCreateSheet, { type LessonCreateInitial } from "@/components/admin/
 import LessonEditDialog from "@/components/admin/LessonEditDialog";
 import SessionCalendar from "@/components/admin/SessionCalendar";
 import AdminSessionList from "@/components/admin/AdminSessionList";
-import RecurringMasterPanel from "@/components/admin/RecurringMasterPanel";
+import RecurringLessonsPanel from "@/components/admin/RecurringLessonsPanel";
 import { addDays, splitScheduledAt, todayJst, weekStartMonday } from "@/lib/sessions/schedule";
 import type { Session } from "@/lib/types/session";
 import type { StudentListItem, TeacherListItem } from "@/lib/types/admin";
@@ -204,7 +204,12 @@ export default function AdminSessionsPage() {
           </div>
         </>
       ) : activeTab === "master" ? (
-        <RecurringMasterPanel coachStudents={coachStudents} />
+        <RecurringLessonsPanel
+          coachStudents={coachStudents}
+          staff={lessonStaff}
+          sessions={allSessions}
+          onSessionsCreated={() => void mutateSessions()}
+        />
       ) : (
         <AdminSessionList sessions={allSessions} />
       )}

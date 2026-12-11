@@ -31,6 +31,11 @@ interface Props {
   onMoveSession: (session: Session, date: string, time: string) => Promise<unknown>;
   /** 保存して表を読み直すまで待つ */
   onResizeSession: (session: Session, duration: number) => Promise<unknown>;
+  /**
+   * 毎週の授業（定期授業）の表。見出しは曜日だけ、回には種類とやり方を出す。
+   * 止めている登録は status "cancelled" で渡す
+   */
+  weekly?: boolean;
 }
 
 function minutesOf(time: string): number {
@@ -71,6 +76,7 @@ export default function SessionCalendar({
   onClickEmptySlot,
   onMoveSession,
   onResizeSession,
+  weekly = false,
 }: Props) {
   const days = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
@@ -297,10 +303,12 @@ export default function SessionCalendar({
               )}
             >
               <div className="font-bold">{WEEKDAYS[i]}</div>
-              <div className={isToday ? "" : "text-muted-foreground"}>
-                {Number(d.slice(5, 7))}/{Number(d.slice(8, 10))}
-                {isToday && " 今日"}
-              </div>
+              {!weekly && (
+                <div className={isToday ? "" : "text-muted-foreground"}>
+                  {Number(d.slice(5, 7))}/{Number(d.slice(8, 10))}
+                  {isToday && " 今日"}
+                </div>
+              )}
             </div>
           );
         })}
@@ -328,7 +336,11 @@ export default function SessionCalendar({
                 <button
                   key={min}
                   type="button"
-                  aria-label={`${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日 ${time}に授業を入れる`}
+                  aria-label={
+                    weekly
+                      ? `${WEEKDAYS[dayIndex]}曜 ${time}に毎週の授業を足す`
+                      : `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日 ${time}に授業を入れる`
+                  }
                   data-slot-time={`${d}T${time}`}
                   className={cn(
                     "absolute inset-x-0 cursor-default hover:bg-primary/5",
@@ -441,7 +453,20 @@ export default function SessionCalendar({
                       {duration === 60 ? lessonTimeRange(shown).split("〜")[0] : lessonTimeRange(shown)}
                       {s.teacherName ? ` ${s.teacherName}` : ""}
                     </span>
-                    {cancelled ? (
+                    {weekly ? (
+                      <span className={cn("truncate text-xs", !cancelled && tone.fg)}>
+                        {cancelled
+                          ? "止めている"
+                          : `${s.isResearch ? "探究授業" : "面談"}・${s.format === "online" ? "オンライン" : "対面"}`}
+                      </span>
+                    ) : null}
+                    {weekly ? (
+                      noTeacher && !cancelled ? (
+                        <span className="self-start whitespace-nowrap rounded-md bg-[#b42318] px-1.5 text-xs font-bold text-white">
+                          講師を決める
+                        </span>
+                      ) : null
+                    ) : cancelled ? (
                       <span className="text-xs">欠席</span>
                     ) : noTeacher ? (
                       <span className="self-start whitespace-nowrap rounded-md bg-[#b42318] px-1.5 text-xs font-bold text-white">

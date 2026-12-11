@@ -30,8 +30,8 @@
 - 段2（済）「授業を入れる」（1回だけ）: `LessonCreateSheet`。下書きは `usePersistentDraft`。重なりは読み込みずみの回から画面で判定。失敗トーストに「もう一度」（同じ `clientRequestId`）。スマホの今日10:00固定と注記を消す。
 - 段3（済）週の表と「予定を直す」: 右の列を外して全幅、カードに講師・対面/オンライン・台本あり/準備まだ/講師を決める、2色。直すは変えた項目だけ PATCH（自動保存）。日時の変更・削除で生徒へ push（決めたこと8）。ドラッグの失敗をトーストに。
 - 段4（済。本番は Google の鍵が未設定）Google カレンダー: 時刻を `parseScheduledAt` に、`calendarOwnerUid` を回に書く、日時・長さ・削除で予定を直す/消す。失敗しても授業の保存は通す。本番のテスト用アカウントで1回確かめる（エミュレータでは OAuth が無い）。最後に `/admin/sessions/new` を消す。
-- 段5 毎週の土台: 登録に `isResearch` / `skippedDates`、作る回に `recurringTemplateId` / `occurrenceDate`、重複判定に「登録ID|日」を足す、一括作成に `templateId` / `fromDate`、登録の生徒と講師の塾を検査。
-- 段6 「毎週の授業」画面: 帯（dry run の人数・回数、登録0件なら出さない）、毎週の授業がない生徒、曜日ごとの時間割、空の状態。`RecurringMasterPanel` を消す。
+- 段5（済）毎週の土台: 登録に `isResearch` / `skippedDates`、作る回に `recurringTemplateId` / `occurrenceDate`、重複判定に「登録ID|日」を足す、一括作成に `templateId` / `fromDate`、登録の生徒と講師の塾を検査。
+- 段6（済）「毎週の授業」画面（タブ名は定期授業のまま）: 帯（今月の残り→来月で作る回がある最初の月）、毎週の授業がない生徒、時間割は tsukuba-manager の通常授業マスターのように曜日が横・時刻が縦（2026-12-12 ユーザー。週の表 `SessionCalendar` の weekly で、なぞって足す・つまんで動かす）。`RecurringMasterPanel` を消した。重複は「登録×週」で見る（曜日を替えても作り済みの週は二重にしない）。登録を直しても作った回は変えない。「授業を入れる」の「毎週」（決めたこと1）はまだ。
 - 段7 スマホの一覧（この日に入れる）、呼び名（授業の予定/授業を入れる/毎週の授業）、`UnplacedStudentsSidebar` ほか未使用部品と `/api/admin/sessions/unplaced` の片づけ。
 
 インデックス・ルールの変更と本番データの書き換えは、どの段にも無い。
