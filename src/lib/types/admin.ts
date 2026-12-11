@@ -344,6 +344,10 @@ export interface TeacherListItem {
   organizationName?: string;
   /** 紐付け先 admin の uid (= 担当 admin) */
   managedBy?: string;
+  /** 授業の講師の候補（?withAdmins=1）で返す。管理者も講師にできる */
+  role?: "teacher" | "admin";
+  /** 呼んだ本人か */
+  isSelf?: boolean;
 }
 
 export interface AdminDashboardStats {

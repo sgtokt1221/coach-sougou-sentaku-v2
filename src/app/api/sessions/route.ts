@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
 import { getOrgMemberAdminUids } from "@/lib/api/organization-scope";
+import {
+  CLIENT_REQUEST_ID_PATTERN,
+  ONE_ON_ONE_SESSION_TYPES,
+  canScheduleForStudent,
+  normalizeScheduledAt,
+  parseLessonDuration,
+  resolveLessonTeacher,
+  staffDisplayName,
+} from "@/lib/sessions/lesson-input";
 import { sanitizeForStudent } from "@/lib/api/session-sanitize";
 import { shouldMarkEnded } from "@/lib/types/session";
 import type { Session, SessionType } from "@/lib/types/session";
@@ -215,30 +224,50 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ...sessionData, id: ref.id });
   }
 
-  // 1:1 session (existing logic)
-  const session: Session = {
-    id: `session-${Date.now()}`,
-    ...body,
-    createdByAdminId: authResult.uid,
-    status: "scheduled",
-    sharedWithStudent: false,
-    createdAt: now,
-    updatedAt: now,
-  };
-
+  // 1:1 の回。入力は lesson-input の規則で検査し、名前はサーバーで引き直す
   if (!adminDb) {
     return NextResponse.json({ error: "サーバー設定エラー" }, { status: 500 });
   }
+  const scheduledAt = normalizeScheduledAt(body.scheduledAt);
+  if (!scheduledAt) {
+    return NextResponse.json({ error: "日時が不正です" }, { status: 400 });
+  }
+  const duration =
+    body.duration === undefined ? null : parseLessonDuration(body.duration);
+  if (duration === undefined) {
+    return NextResponse.json({ error: "長さが不正です" }, { status: 400 });
+  }
+  const type = body.type ?? "general";
+  if (!(ONE_ON_ONE_SESSION_TYPES as readonly string[]).includes(type)) {
+    return NextResponse.json({ error: "種類が不正です" }, { status: 400 });
+  }
+  if (body.format !== undefined && body.format !== "online" && body.format !== "offline") {
+    return NextResponse.json({ error: "やり方が不正です" }, { status: 400 });
+  }
+  if (
+    body.clientRequestId !== undefined &&
+    (typeof body.clientRequestId !== "string" ||
+      !CLIENT_REQUEST_ID_PATTERN.test(body.clientRequestId))
+  ) {
+    return NextResponse.json({ error: "要求IDが不正です" }, { status: 400 });
+  }
+  if (typeof body.studentId !== "string" || !body.studentId) {
+    return NextResponse.json({ error: "生徒を選んでください" }, { status: 400 });
+  }
 
+  let created: Session;
+  let isNew = true;
   try {
     const studentDoc = await adminDb.doc(`users/${body.studentId}`).get();
     const studentData = studentDoc.data();
+    // 同じ塾の職員が担当する生徒なら入れられる（以前は担当が自分の生徒だけで、同じ塾の別の管理者の生徒が 403 になった）
     if (
-      authResult.role !== "superadmin" &&
-      studentData?.managedBy !== authResult.uid
+      !studentDoc.exists ||
+      studentData?.role !== "student" ||
+      !(await canScheduleForStudent(adminDb, authResult, studentData))
     ) {
       return NextResponse.json(
-        { error: "この生徒のセッションを作成する権限がありません" },
+        { error: "この生徒の授業を入れる権限がありません" },
         { status: 403 }
       );
     }
@@ -248,35 +277,52 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
+    const teacher = await resolveLessonTeacher(adminDb, authResult, body.teacherId, studentData);
+    if (!teacher.ok) {
+      return NextResponse.json({ error: teacher.error }, { status: teacher.status });
+    }
 
-    const ref = await adminDb.collection("sessions").add({
-      teacherId: session.teacherId,
-      studentId: session.studentId,
-      teacherName: session.teacherName,
-      studentName: session.studentName,
-      createdByAdminId: session.createdByAdminId,
-      type: session.type,
-      status: session.status,
+    const data = {
+      teacherId: teacher.teacherId,
+      studentId: body.studentId as string,
+      teacherName: teacher.teacherName,
+      studentName: staffDisplayName(studentData) || (typeof body.studentName === "string" ? body.studentName : ""),
+      createdByAdminId: authResult.uid,
+      type: type as SessionType,
+      status: "scheduled" as const,
       // 自己探究授業セッション（生徒が教える回）
       isResearch: body.isResearch === true,
       // 授業形態 (1 対 1 のみ。既定は対面)
-      format: body.format === "online" ? "online" : "offline",
-      scheduledAt: session.scheduledAt,
-      duration: session.duration ?? null,
-      notes: session.notes ?? null,
-      sharedWithStudent: session.sharedWithStudent,
+      format: body.format === "online" ? ("online" as const) : ("offline" as const),
+      scheduledAt,
+      duration,
+      notes: typeof body.notes === "string" && body.notes ? body.notes : null,
+      sharedWithStudent: false,
       createdAt: now,
       updatedAt: now,
-    });
-    session.id = ref.id;
+    };
 
-    // 1:1 セッション作成: 担当生徒に Push 通知
-    await notifyStudentOfSession(session.studentId, {
-      id: session.id,
-      scheduledAt: session.scheduledAt,
-      teacherName: session.teacherName,
-      type: session.type,
-    });
+    if (body.clientRequestId) {
+      // 「もう一度」で同じ要求が2回届いても1件にする。同じ ID の2回目は作ったものを返す
+      const ref = adminDb.doc(`sessions/lesson_${body.clientRequestId}`);
+      try {
+        await ref.create(data);
+      } catch (e) {
+        if ((e as { code?: number }).code !== 6) throw e;
+        const existing = await ref.get();
+        const ex = existing.data() as Session | undefined;
+        if (!ex || ex.studentId !== data.studentId || ex.createdByAdminId !== authResult.uid) {
+          return NextResponse.json({ error: "要求IDが重なりました" }, { status: 409 });
+        }
+        isNew = false;
+        created = { ...ex, id: ref.id };
+        return NextResponse.json(created, { status: 200 });
+      }
+      created = { ...data, id: ref.id } as Session;
+    } else {
+      const ref = await adminDb.collection("sessions").add(data);
+      created = { ...data, id: ref.id } as Session;
+    }
   } catch (error) {
     console.error("Failed to create session:", error);
     return NextResponse.json(
@@ -285,5 +331,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  return NextResponse.json(session, { status: 201 });
+  // 通知は保存のあと。届かなくても作成は成功として返す（以前は通知の失敗で 500 になり、画面が作り直していた）
+  if (isNew) {
+    try {
+      await notifyStudentOfSession(created.studentId, {
+        id: created.id,
+        scheduledAt: created.scheduledAt,
+        teacherName: created.teacherName,
+        type: created.type,
+      });
+    } catch (e) {
+      console.warn("[sessions] 作成の通知に失敗:", e);
+    }
+  }
+
+  return NextResponse.json(created, { status: 201 });
 }

@@ -9,6 +9,11 @@ import type { SessionSummary, SessionVersionedField } from "@/lib/types/session"
 import { loadJudgment } from "@/lib/sessions/judgment-store";
 import { buildSharedReport } from "@/lib/sessions/shared-report";
 import { loadBoardDigest } from "@/lib/sessions/board-digest-store";
+import {
+  normalizeScheduledAt,
+  parseLessonDuration,
+  resolveLessonTeacher,
+} from "@/lib/sessions/lesson-input";
 
 export async function GET(
   request: NextRequest,
@@ -116,6 +121,47 @@ export async function PATCH(
       "studentTodoChecks",
     ]) {
       delete updates[key];
+    }
+    // 予定の項目は作成と同じ規則で検査する（以前は何でも書けた。他塾の講師も入れられた）
+    if ("teacherId" in updates) {
+      const studentSnap = prevData.studentId
+        ? await adminDb.doc(`users/${prevData.studentId}`).get()
+        : null;
+      const teacher = await resolveLessonTeacher(
+        adminDb,
+        auth,
+        updates.teacherId,
+        studentSnap?.data()
+      );
+      if (!teacher.ok) {
+        return NextResponse.json({ error: teacher.error }, { status: teacher.status });
+      }
+      updates.teacherId = teacher.teacherId;
+      updates.teacherName = teacher.teacherName;
+    } else {
+      delete updates.teacherName;
+    }
+    if ("scheduledAt" in updates) {
+      const at = normalizeScheduledAt(updates.scheduledAt);
+      if (!at) return NextResponse.json({ error: "日時が不正です" }, { status: 400 });
+      updates.scheduledAt = at;
+    }
+    if ("duration" in updates) {
+      const d = parseLessonDuration(updates.duration);
+      if (d === undefined) return NextResponse.json({ error: "長さが不正です" }, { status: 400 });
+      updates.duration = d;
+    }
+    if ("format" in updates) {
+      if (updates.format !== "online" && updates.format !== "offline") {
+        return NextResponse.json({ error: "やり方が不正です" }, { status: 400 });
+      }
+      // 授業が始まってから替えると、録音の持ち場（通話か対面か）が入れ替わる
+      if (updates.format !== (prevData.format ?? "offline") && prevData.status !== "scheduled") {
+        return NextResponse.json(
+          { error: "始まった授業のやり方は替えられません" },
+          { status: 409 }
+        );
+      }
     }
     const nowIso = new Date().toISOString();
     const updatePayload: Record<string, unknown> = { ...updates, updatedAt: nowIso };
