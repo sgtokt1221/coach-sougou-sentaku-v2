@@ -25,6 +25,9 @@ import {
   toScheduledAt,
 } from "@/lib/sessions/schedule";
 import {
+  CalendarCheckbox,
+  CalendarConnectLink,
+  useGoogleCalendarConnected,
   ClashLines,
   clashMessages,
   lessonChip as chip,
@@ -63,6 +66,8 @@ interface Form {
   kind: Kind;
   format: Format;
   notes: string;
+  /** オンラインのとき Google カレンダーに入れて生徒を招く */
+  calendar: boolean;
 }
 
 const EMPTY: Form = {
@@ -74,6 +79,7 @@ const EMPTY: Form = {
   kind: "general",
   format: "offline",
   notes: "",
+  calendar: true,
 };
 
 const DURATIONS = [60, 90, 120];
@@ -105,6 +111,7 @@ export default function LessonCreateSheet({
     hasContent: (d) => !!d.studentId || !!d.notes,
   });
 
+  const calendarConnected = useGoogleCalendarConnected();
   const self = staff.find((s) => s.isSelf);
   const defaultTeacherFor = (studentId: string): string => {
     const st = students.find((s) => s.uid === studentId);
@@ -212,6 +219,20 @@ export default function LessonCreateSheet({
         throw new Error(data?.error ?? "入れられませんでした");
       }
       const created = (await res.json()) as Session;
+      // 授業は入った。カレンダーは失敗しても授業は残し、知らせるだけ
+      if (form.format === "online" && form.calendar && calendarConnected && res.status === 201) {
+        try {
+          const ev = await authFetch(`/api/admin/sessions/${created.id}/calendar-event`, {
+            method: "POST",
+          });
+          if (!ev.ok) {
+            const data = await ev.json().catch(() => null);
+            toast.warning(data?.error ?? "Google カレンダーに入れられませんでした");
+          }
+        } catch {
+          toast.warning("Google カレンダーに入れられませんでした");
+        }
+      }
       requestIdRef.current = newRequestId();
       setForm(EMPTY);
       await draft.clearDraft();
@@ -381,6 +402,12 @@ export default function LessonCreateSheet({
                 オンライン
               </button>
             </div>
+            {form.format === "online" &&
+              (calendarConnected === false ? (
+                <CalendarConnectLink />
+              ) : calendarConnected ? (
+                <CalendarCheckbox checked={form.calendar} onChange={(v) => set("calendar", v)} />
+              ) : null)}
           </div>
 
           <div className="space-y-1.5">

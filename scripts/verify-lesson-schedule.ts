@@ -15,6 +15,7 @@ import {
   weekStartMonday,
 } from "../src/lib/sessions/schedule";
 import { parseScheduledAt } from "../src/lib/types/session";
+import { sessionEventTimes } from "../src/lib/google/session-calendar";
 import { formatSessionTimeJst } from "../src/lib/notifications/push-payload";
 import { normalizeScheduledAt, parseLessonDuration } from "../src/lib/sessions/lesson-input";
 
@@ -82,6 +83,14 @@ check(lessonTimeOptions()[0] === "08:00" && lessonTimeOptions().at(-1) === "22:0
 // 通知の時刻（サーバーは UTC。TZ=UTC で流しても日本時間で出ること）
 check(formatSessionTimeJst("2026-12-17T17:00:00") === "12/17(木) 17:00", "通知: ゾーン無しを日本時間で出す");
 check(formatSessionTimeJst("2026-12-17T08:00:00.000Z") === "12/17(木) 17:00", "通知: UTC の文字列も日本時間で出す");
+
+// Google カレンダーの時刻（以前は UTC のサーバーで 9 時間ずれていた）
+{
+  const t = sessionEventTimes({ scheduledAt: "2026-12-17T17:00:00", duration: 90 });
+  check(t.startIso === "2026-12-17T08:00:00.000Z" && t.endIso === "2026-12-17T09:30:00.000Z", "カレンダー: 17:00〜18:30 JST");
+  const u = sessionEventTimes({ scheduledAt: "2026-12-17T17:00", duration: null });
+  check(u.endIso === "2026-12-17T09:00:00.000Z", "カレンダー: 長さ未設定は60分");
+}
 
 if (failed) {
   console.error(`${failed} 件失敗`);

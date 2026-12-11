@@ -3,11 +3,13 @@ import { requireRole } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import { normalizeScheduledAt } from "@/lib/sessions/lesson-input";
 import { notifyLessonMoved } from "@/lib/sessions/lesson-notify";
+import { syncSessionCalendarEvent } from "@/lib/google/session-calendar";
 import type { Session } from "@/lib/types/session";
 
 /**
- * 「予定を直す」を閉じたときに1回だけ呼ぶ。開いたときの日時（previousScheduledAt）と
- * 今の日時が違えば、生徒へ「日時が変わりました」を送る。同じなら何もしない。
+ * 予定の日時・長さを直し終えたときに1回だけ呼ぶ（「予定を直す」を閉じたとき、表で動かしたとき）。
+ * - 開いたときの日時（previousScheduledAt）と今の日時が違えば、生徒へ「日時が変わりました」
+ * - Google カレンダーに予定があれば、今の日時・長さへそろえる（生徒にメールが届くので、保存ごとには呼ばない）
  */
 export async function POST(
   request: NextRequest,
@@ -33,14 +35,27 @@ export async function POST(
   const session = { ...snap.data(), id: snap.id } as Session;
   const denied = await assertSessionAccess(adminDb, session, auth);
   if (denied) return denied;
-  if (session.status !== "scheduled") return NextResponse.json({ sent: false });
 
-  const current = normalizeScheduledAt(session.scheduledAt) ?? session.scheduledAt;
-  try {
-    const sent = await notifyLessonMoved(session.studentId, session.id, previous, current);
-    return NextResponse.json({ sent });
-  } catch (e) {
-    console.warn("[sessions] 日時の変更の通知に失敗:", e);
-    return NextResponse.json({ sent: false });
+  let calendar: "none" | "synced" | "failed" = "none";
+  if (session.calendarEventId) {
+    try {
+      const r = await syncSessionCalendarEvent(adminDb, session);
+      calendar = r.ok ? "synced" : "failed";
+      if (!r.ok) console.warn("[sessions] カレンダーをそろえられない:", r.error);
+    } catch (e) {
+      calendar = "failed";
+      console.warn("[sessions] カレンダーの書き換えに失敗:", e);
+    }
   }
+
+  let sent = false;
+  if (session.status === "scheduled") {
+    const current = normalizeScheduledAt(session.scheduledAt) ?? session.scheduledAt;
+    try {
+      sent = await notifyLessonMoved(session.studentId, session.id, previous, current);
+    } catch (e) {
+      console.warn("[sessions] 日時の変更の通知に失敗:", e);
+    }
+  }
+  return NextResponse.json({ sent, calendar });
 }

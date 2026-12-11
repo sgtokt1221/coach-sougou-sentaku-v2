@@ -24,6 +24,9 @@ import {
   toScheduledAt,
 } from "@/lib/sessions/schedule";
 import {
+  CalendarAdded,
+  CalendarConnectLink,
+  useGoogleCalendarConnected,
   ClashLines,
   clashMessages,
   lessonChip,
@@ -74,6 +77,7 @@ export default function LessonEditDialog({
   const [confirmDelete, setConfirmDelete] = useState(false);
   // 開いたときの日時。閉じるときに比べて、変わっていれば生徒へ1通
   const openedAtRef = useRef<string | null>(null);
+  const openedDurationRef = useRef<number>(60);
   const chainRef = useRef<Promise<unknown>>(Promise.resolve());
   /** 最後に保存できた回（閉じるときに開いたときの日時と比べる） */
   const latestRef = useRef<Session | null>(session);
@@ -92,6 +96,7 @@ export default function LessonEditDialog({
   }
   useEffect(() => {
     openedAtRef.current = session?.scheduledAt ?? null;
+    openedDurationRef.current = session?.duration ?? 60;
     latestRef.current = session;
     closingRef.current = false;
   }, [session?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -159,10 +164,12 @@ export default function LessonEditDialog({
     await chainRef.current;
     const opened = openedAtRef.current;
     const id = current?.id;
-    // 最後に保存できた日時と開いたときを比べる（保存に失敗した日時では送らない）
+    // 最後に保存できた日時・長さと開いたときを比べる（保存に失敗した値では送らない）。
+    // 生徒への通知（日時）と Google カレンダーの書き換え（日時・長さ）をここで1回だけ
     const saved = latestRef.current?.scheduledAt;
-    if (id && opened && saved && saved !== opened) {
-      void authFetch(`/api/sessions/${id}/notify-move`, {
+    const durationChanged = (latestRef.current?.duration ?? 60) !== openedDurationRef.current;
+    if (id && opened && saved && (saved !== opened || durationChanged)) {
+      void authFetch(`/api/sessions/${id}/schedule-changed`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ previousScheduledAt: opened }),
@@ -171,6 +178,34 @@ export default function LessonEditDialog({
     onClose();
   }
 
+
+  const calendarConnected = useGoogleCalendarConnected();
+  const [addingCalendar, setAddingCalendar] = useState(false);
+  async function addToCalendar() {
+    if (!current) return;
+    // 書きかけの日時を先に保存してから入れる（古い日時で招待が届かないように）
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+      await flushDateTime();
+    }
+    await chainRef.current;
+    setAddingCalendar(true);
+    try {
+      const res = await authFetch(`/api/admin/sessions/${current.id}/calendar-event`, { method: "POST" });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(data?.error ?? "Google カレンダーに入れられませんでした");
+        return;
+      }
+      setCurrent((c) => (c ? { ...c, calendarEventId: data.calendarEventId } : c));
+      onChanged();
+    } catch {
+      toast.error("Google カレンダーに入れられませんでした");
+    } finally {
+      setAddingCalendar(false);
+    }
+  }
 
   async function remove() {
     if (!current) return;
@@ -354,6 +389,22 @@ export default function LessonEditDialog({
                   );
                 })}
               </div>
+              {current.calendarEventId ? (
+                <CalendarAdded />
+              ) : (current.format ?? "offline") === "online" && current.status === "scheduled" ? (
+                calendarConnected === false ? (
+                  <CalendarConnectLink />
+                ) : calendarConnected ? (
+                  <Button
+                    variant="outline"
+                    className="h-12 w-full rounded-xl text-base"
+                    disabled={addingCalendar}
+                    onClick={() => void addToCalendar()}
+                  >
+                    Google カレンダーに入れて生徒を招く
+                  </Button>
+                ) : null
+              ) : null}
             </div>
           )}
 

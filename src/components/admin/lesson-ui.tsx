@@ -1,7 +1,12 @@
+"use client";
+
 /**
  * 「授業を入れる」「予定を直す」「週の表」で共通に使う見た目の部品。
  */
+import Link from "next/link";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuthSWR } from "@/lib/api/swr";
 import { addMinutesToTime, splitScheduledAt } from "@/lib/sessions/schedule";
 import type { Session } from "@/lib/types/session";
 import type { TeacherListItem } from "@/lib/types/admin";
@@ -74,4 +79,56 @@ export function lessonTone(s: Pick<Session, "teacherId" | "isResearch" | "type">
     return { bg: "bg-[#ece9f7] dark:bg-violet-950", fg: "text-[#4b3f8a] dark:text-violet-200" };
   }
   return { bg: "bg-[#e6f2ef] dark:bg-teal-950", fg: "text-[#0b5a53] dark:text-teal-200" };
+}
+
+/**
+ * 自分の Google カレンダーがつながっているか。
+ * null は読み込み中か、サーバーに Google の鍵が無く連携できない（どちらも欄を出さない）
+ */
+export function useGoogleCalendarConnected(): boolean | null {
+  const { data } = useAuthSWR<{ connected: boolean; available?: boolean }>("/api/admin/google/status");
+  if (!data || data.available === false) return null;
+  return data.connected;
+}
+
+const calendarRow = "flex min-h-12 items-center gap-2.5 rounded-xl bg-[#e6f2ef] px-3.5 py-2.5 text-[#0b5a53] dark:bg-teal-950 dark:text-teal-200";
+
+/** 予定がもうある */
+export function CalendarAdded() {
+  return (
+    <p className={cn(calendarRow, "font-medium")}>
+      <Check className="size-4 shrink-0" />
+      Google カレンダーに入っています
+    </p>
+  );
+}
+
+/** つながっていないときの入口（設定画面へ） */
+export function CalendarConnectLink() {
+  return (
+    <Link href="/admin/settings" className={cn(calendarRow, "font-medium underline-offset-4 hover:underline")}>
+      Google カレンダーをつなぐ
+    </Link>
+  );
+}
+
+/** 「Google カレンダーに入れて生徒を招く」のチェック */
+export function CalendarCheckbox({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className={cn(calendarRow, "cursor-pointer")}>
+      <input
+        type="checkbox"
+        className="size-5 accent-[#0f766e]"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="font-medium">Google カレンダーに入れて生徒を招く</span>
+    </label>
+  );
 }

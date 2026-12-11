@@ -29,7 +29,7 @@
 - 段1（済 9ca8adc） API を固める: 講師は生徒の塾と比べる（本部も）。 POST/PATCH で「同じ塾の職員が担当する生徒」に権限を揃える、teacherId を `isSameOrgStaff` で検査し名前をサーバーで引き直す、duration/format/scheduledAt を検査、`clientRequestId` で二重作成を防ぐ、push を try の外へ。format の変更は scheduled のときだけ。`/api/admin/teachers/all?withAdmins=1`。
 - 段2（済）「授業を入れる」（1回だけ）: `LessonCreateSheet`。下書きは `usePersistentDraft`。重なりは読み込みずみの回から画面で判定。失敗トーストに「もう一度」（同じ `clientRequestId`）。スマホの今日10:00固定と注記を消す。
 - 段3（済）週の表と「予定を直す」: 右の列を外して全幅、カードに講師・対面/オンライン・台本あり/準備まだ/講師を決める、2色。直すは変えた項目だけ PATCH（自動保存）。日時の変更・削除で生徒へ push（決めたこと8）。ドラッグの失敗をトーストに。
-- 段4 Google カレンダー: 時刻を `parseScheduledAt` に、`calendarOwnerUid` を回に書く、日時・長さ・削除で予定を直す/消す。失敗しても授業の保存は通す。本番のテスト用アカウントで1回確かめる（エミュレータでは OAuth が無い）。最後に `/admin/sessions/new` を消す。
+- 段4（済。本番は Google の鍵が未設定）Google カレンダー: 時刻を `parseScheduledAt` に、`calendarOwnerUid` を回に書く、日時・長さ・削除で予定を直す/消す。失敗しても授業の保存は通す。本番のテスト用アカウントで1回確かめる（エミュレータでは OAuth が無い）。最後に `/admin/sessions/new` を消す。
 - 段5 毎週の土台: 登録に `isResearch` / `skippedDates`、作る回に `recurringTemplateId` / `occurrenceDate`、重複判定に「登録ID|日」を足す、一括作成に `templateId` / `fromDate`、登録の生徒と講師の塾を検査。
 - 段6 「毎週の授業」画面: 帯（dry run の人数・回数、登録0件なら出さない）、毎週の授業がない生徒、曜日ごとの時間割、空の状態。`RecurringMasterPanel` を消す。
 - 段7 スマホの一覧（この日に入れる）、呼び名（授業の予定/授業を入れる/毎週の授業）、`UnplacedStudentsSidebar` ほか未使用部品と `/api/admin/sessions/unplaced` の片づけ。

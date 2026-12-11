@@ -73,6 +73,8 @@ export interface Session {
   transcription?: LessonTranscription;
   /** Google Calendar event ID (同期更新/削除に使用) */
   calendarEventId?: string;
+  /** 予定を入れた人（その人の Google カレンダーにある）。旧データは無く、講師のカレンダーを見る */
+  calendarOwnerUid?: string;
   /** Phase 2: 両側録音の進行状態 (両ブラウザで onSnapshot 同期) */
   recordingState?: SessionRecordingState;
   /** Phase 2: 生徒側録音 */

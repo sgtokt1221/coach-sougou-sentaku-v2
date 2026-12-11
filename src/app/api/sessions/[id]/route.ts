@@ -15,6 +15,7 @@ import {
   resolveLessonTeacher,
 } from "@/lib/sessions/lesson-input";
 import { notifyLessonCancelled } from "@/lib/sessions/lesson-notify";
+import { deleteSessionCalendarEvent } from "@/lib/google/session-calendar";
 
 export async function GET(
   request: NextRequest,
@@ -120,6 +121,9 @@ export async function PATCH(
       "sharedSummary",
       "sharedReport",
       "studentTodoChecks",
+      // カレンダーの予定は calendar-event の経路だけが書く
+      "calendarEventId",
+      "calendarOwnerUid",
     ]) {
       delete updates[key];
     }
@@ -261,6 +265,15 @@ export async function DELETE(
     );
     if (denied) return denied;
     const data = snap.data() as Session;
+    // Google カレンダーの予定も消す（残すと生徒のカレンダーに無い授業が残る）。失敗しても授業は消す
+    if (data.calendarEventId) {
+      try {
+        const r = await deleteSessionCalendarEvent(adminDb, { ...data, id: snap.id });
+        if (!r.ok) console.warn("[sessions] カレンダーの予定を消せない:", r.error);
+      } catch (e) {
+        console.warn("[sessions] カレンダーの予定の削除に失敗:", e);
+      }
+    }
     await ref.delete();
     // 予定どおりの回を消したら生徒に知らせる（届かなくても消したことは成功で返す）
     let notified = false;

@@ -85,7 +85,7 @@ export default function AdminSessionsPage() {
         throw new Error(data?.error ?? "動かせませんでした");
       }
       await mutateSessions();
-      void authFetch(`/api/sessions/${session.id}/notify-move`, {
+      void authFetch(`/api/sessions/${session.id}/schedule-changed`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ previousScheduledAt: session.scheduledAt }),
@@ -105,6 +105,14 @@ export default function AdminSessionsPage() {
       });
       if (!res.ok) throw new Error();
       await mutateSessions();
+      // Google カレンダーの予定の長さもそろえる（日時は同じなので生徒への通知は出ない）
+      if (session.calendarEventId) {
+        void authFetch(`/api/sessions/${session.id}/schedule-changed`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ previousScheduledAt: session.scheduledAt }),
+        }).catch(() => undefined);
+      }
     } catch {
       toast.error("長さを変えられませんでした");
     }
