@@ -181,7 +181,9 @@ export default function LessonCreateSheet({
   }, [student, sessions]);
 
   const rooms = useRooms();
-  const roomId = form.format === "offline" && form.roomId ? form.roomId : null;
+  // 書きかけに残った部屋が消されていたら送らない（部屋なしに見えているのに断られる）
+  const roomId =
+    form.format === "offline" && form.roomId && rooms.some((r) => r.id === form.roomId) ? form.roomId : null;
   // 重なり: 講師と生徒それぞれと、部屋の定員。止めはせず、赤で出す
   const clashes = useMemo(
     () =>

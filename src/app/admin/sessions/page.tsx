@@ -79,7 +79,8 @@ export default function AdminSessionsPage() {
     const timeChanged = next !== session.scheduledAt;
     const body: Record<string, unknown> = {};
     if (timeChanged) body.scheduledAt = next;
-    if (place) {
+    // グループ添削はやり方・部屋を持たない（日時だけ動かす）
+    if (place && session.type !== "group_review") {
       if (place.format !== (session.format ?? "offline")) body.format = place.format;
       body.roomId = place.roomId;
     }

@@ -111,6 +111,8 @@ export default function SessionCalendar({
   const SLOT_PX = HOUR_PX / 2;
   // 小さくしたときは名前だけ出す（行が入らない）
   const compact = zoom < 70;
+  // 100% より小さいときは名前と時刻だけ（札に3行目が入らない）
+  const full = zoom >= 100;
 
   const days = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
@@ -447,9 +449,14 @@ export default function SessionCalendar({
         className="grid"
         style={{
           gridTemplateColumns: `3.5rem repeat(${columns.length}, minmax(0, 1fr))`,
-          // 列が狭くなりすぎないよう、大きさに合わせて表の幅を決める（はみ出た分は横に送る）
+          // 列の幅は大きさに合わせるが、部屋の名前（「オンライン」）と生徒の名前が読める幅より狭くしない
           minWidth:
-            56 + columns.length * Math.round((L > 1 ? 84 : 120) * (zoom / 100)),
+            56 +
+            columns.length *
+              Math.max(
+                L > 1 ? 72 : 80,
+                Math.round((L > 1 ? 84 : 120) * (zoom / 100))
+              ),
         }}
       >
         <div className="bg-card sticky top-0 left-0 z-40" />
@@ -485,7 +492,8 @@ export default function SessionCalendar({
                     <div
                       key={key}
                       className={cn(
-                        "truncate px-1 py-1",
+                        "truncate py-1",
+                        !full ? "px-0.5 text-[11px]" : "px-1",
                         li > 0 && "border-l",
                         !isToday && "text-muted-foreground"
                       )}
@@ -653,24 +661,31 @@ export default function SessionCalendar({
                         }
                       }}
                       className={cn(
-                        "group absolute z-10 flex cursor-grab flex-col gap-px overflow-hidden leading-[1.35]",
+                        // 行は縮めない（縮むと名前の行が潰れて消える）。入らない行は下で切れる
+                        "group absolute z-10 flex cursor-grab flex-col gap-px overflow-hidden leading-[1.35] [&>span]:shrink-0",
                         compact
-                          ? "rounded-md px-1.5 py-0"
-                          : "rounded-[10px] px-2 py-1",
+                          ? "rounded-md px-1 py-0"
+                          : !full
+                            ? "rounded-lg px-1.5 py-0.5"
+                            : "rounded-[10px] px-2 py-1",
                         cancelled ? "bg-muted text-muted-foreground" : tone.bg,
                         pos.lifted && "ring-primary/40 z-30 shadow-lg ring-2"
                       )}
                       style={{
                         top: topOf(pos.start) + 1,
                         height: (duration / 60) * HOUR_PX - 3,
-                        left: `calc(${(lane.lane / lane.of) * 100}% + 4px)`,
-                        width: `calc(${100 / lane.of}% - 8px)`,
+                        left: `calc(${(lane.lane / lane.of) * 100}% + ${compact ? 2 : 4}px)`,
+                        width: `calc(${100 / lane.of}% - ${compact ? 4 : 8}px)`,
                       }}
                     >
                       <span
                         className={cn(
                           "truncate font-bold",
-                          compact ? "text-xs" : "text-sm",
+                          compact
+                            ? "text-[11px]"
+                            : !full
+                              ? "text-xs"
+                              : "text-sm",
                           cancelled && "line-through"
                         )}
                       >
@@ -699,7 +714,7 @@ export default function SessionCalendar({
                               : lessonTimeRange(shown)}
                             {s.teacherName ? ` ${s.teacherName}` : ""}
                           </span>
-                          {weekly ? (
+                          {full && weekly ? (
                             <span
                               className={cn(
                                 "truncate text-xs",
@@ -711,7 +726,7 @@ export default function SessionCalendar({
                                 : `${s.isResearch ? "探究授業" : "面談"}・${s.format === "online" ? "オンライン" : "対面"}`}
                             </span>
                           ) : null}
-                          {weekly ? (
+                          {!full ? null : weekly ? (
                             noTeacher && !cancelled ? (
                               <span className="self-start rounded-md bg-[#b42318] px-1.5 text-xs font-bold whitespace-nowrap text-white">
                                 講師を決める

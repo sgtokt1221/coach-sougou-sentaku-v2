@@ -378,7 +378,8 @@ function CreateDialog({
           duration: form.duration,
           isResearch: form.research,
           format: form.format,
-          roomId: form.format === "offline" && form.roomId ? form.roomId : null,
+          // 書きかけに残った部屋が消されていたら送らない
+          roomId: form.format === "offline" && rooms.some((r) => r.id === form.roomId) ? form.roomId : null,
         }),
       });
       if (!res.ok) {

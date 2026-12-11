@@ -190,6 +190,7 @@ AI呼び出しは .env.local の ANTHROPIC_API_KEY をそのまま使うので�
 - SWR のキャッシュは `SwrCacheProvider` の独自 provider が持つ。`import { mutate } from "swr"` の mutate はそこへ届かず、読み直しが黙って起きない。`useSWRConfig().mutate` か `useAuthSWR` の戻り値の mutate を使う。
 - コーチ→生徒の1通（チャット・FB）を届ける処理は `deliverCoachFeedback`（`src/lib/chat/coach-feedback.ts`）だけにする。予約送信（`users/*/scheduledFeedback`）は Cloud Tasks が予約時刻に `/api/cron/scheduled-feedback` を叩いて同じ関数で届ける。`CLOUD_TASKS_QUEUE` と `CRON_SECRET` が無ければ予約は 503 で断る。書類の承認/差し戻しを予約するときは `documentReview` を付け、状態の変更も配信時に `applyDocumentReview` で行う（先に状態だけ変えると、コメントより前に生徒へ見える）。
 - 毎週の授業（`recurringClassTemplates`）から作った回には `recurringTemplateId` / `occurrenceDate` を付け、作り直しの判定は「登録×週」で見る（`src/lib/recurring-class/generate.ts`）。毎週の回を作る・消す新しい経路も同じ印を書き、消すときは登録の `skippedDates` に日を足す（書かないと動かした回・消した回が次の一括作成で黙って作り直される）。
+- 授業・毎週の授業に部屋（`roomId`、`rooms` は塾ごと）を書く新しい経路は `resolveLessonRoom`（`src/lib/sessions/rooms.ts`）を通す（通さないと他の塾の部屋が付く・オンラインの回に部屋が残る）。部屋の定員の判定は塾の回すべてが要る（講師ログインの `/api/sessions` は自分の回だけなので数え漏れる）。
 - **背面の PWA はページ側の判定が動かない**。ウィンドウは残ったままページだけ凍結され、FCM は「見えている」と判断して転送するため、ページに任せるとどこにも出ない。操作中かどうかは `WindowClient.focused` で見る（`visibilityState` は凍結中も visible のことがあり当てにならない）
 
 ## 8. Current State / Known Issues
