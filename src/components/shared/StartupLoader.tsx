@@ -69,7 +69,9 @@ function LogoLoaderBody({
         className="startup-bounce"
         width={small ? 48 : 96}
         height={small ? 36 : 72}
-        viewBox="0 0 130 100"
+        // 右上の丸のぶん絵が右へ寄るので、本体（ひし形と帽子、中心 x=60）が真ん中に来るよう 5 ずらす。
+        // ずらさないと下の影が本体より右に出る
+        viewBox="-5 0 130 100"
         fill="none"
         aria-hidden="true"
       >
