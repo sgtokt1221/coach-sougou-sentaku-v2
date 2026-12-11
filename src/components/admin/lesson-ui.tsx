@@ -4,12 +4,14 @@
  * 「授業を入れる」「予定を直す」「週の表」で共通に使う見た目の部品。
  */
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthSWR } from "@/lib/api/swr";
-import { addMinutesToTime, splitScheduledAt } from "@/lib/sessions/schedule";
+import { addMinutesToTime, countRoomOverlaps, splitScheduledAt } from "@/lib/sessions/schedule";
 import type { Session } from "@/lib/types/session";
 import type { TeacherListItem } from "@/lib/types/admin";
+import type { Room } from "@/lib/types/room";
 
 export const lessonFieldLabel = "text-sm font-bold text-foreground/80";
 export const lessonControl =
@@ -129,6 +131,101 @@ export function CalendarCheckbox({
         onChange={(e) => onChange(e.target.checked)}
       />
       <span className="font-medium">Google カレンダーに入れて生徒を招く</span>
+    </label>
+  );
+}
+
+/** 塾の部屋（並び順）。部屋が無い塾は空 */
+export function useRooms(): Room[] {
+  const { data } = useAuthSWR<Room[]>("/api/admin/rooms");
+  return data ?? [];
+}
+
+/** 部屋が定員を超えるときの赤の一行 */
+export function roomFullLines(
+  slot: { scheduledAt: string; duration?: number | null },
+  roomId: string | null | undefined,
+  rooms: Room[],
+  sessions: Session[],
+  excludeId?: string
+): string[] {
+  const room = rooms.find((r) => r.id === roomId);
+  if (!room) return [];
+  const n = countRoomOverlaps(slot, room.id, sessions, excludeId);
+  return n >= room.capacity ? [`${room.name}は定員${room.capacity}人で、この時間にもう${n}件あります`] : [];
+}
+
+/** 部屋のチップ（部屋なし＋塾の部屋）。対面のときだけ出す */
+export function RoomPicker({
+  rooms,
+  value,
+  onChange,
+}: {
+  rooms: Room[];
+  value: string | null;
+  onChange: (roomId: string | null) => void;
+}) {
+  if (rooms.length === 0) return null;
+  const known = value && rooms.some((r) => r.id === value) ? value : null;
+  return (
+    <div className="space-y-1.5 pt-3">
+      <span className={lessonFieldLabel}>部屋</span>
+      <div className="flex flex-wrap gap-2">
+        {[{ id: null as string | null, name: "部屋なし" }, ...rooms].map((r) => (
+          <button
+            key={r.id ?? "none"}
+            type="button"
+            aria-pressed={known === r.id}
+            className={cn(lessonChip(known === r.id), "px-4")}
+            onClick={() => onChange(r.id)}
+          >
+            {r.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 週の表の大きさ（%）。表示の好みなので端末に残す */
+const ZOOM_KEY = "admin:lesson-zoom";
+const zoomListeners = new Set<() => void>();
+function readZoom(): number {
+  const v = Number(window.localStorage.getItem(ZOOM_KEY));
+  return Number.isFinite(v) && v >= 30 && v <= 150 ? v : 100;
+}
+export function useLessonZoom(): [number, (v: number) => void] {
+  const zoom = useSyncExternalStore(
+    (cb) => {
+      zoomListeners.add(cb);
+      return () => zoomListeners.delete(cb);
+    },
+    readZoom,
+    () => 100
+  );
+  const set = (v: number) => {
+    window.localStorage.setItem(ZOOM_KEY, String(v));
+    zoomListeners.forEach((l) => l());
+  };
+  return [zoom, set];
+}
+
+/** 表の拡大縮小（30〜150%） */
+export function ZoomSlider({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <label className="text-muted-foreground flex items-center gap-2 text-sm">
+      表示
+      <input
+        type="range"
+        min={30}
+        max={150}
+        step={10}
+        value={value}
+        aria-label="表の大きさ"
+        className="w-28 accent-[#0f766e]"
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <span className="w-10 text-right tabular-nums">{value}%</span>
     </label>
   );
 }

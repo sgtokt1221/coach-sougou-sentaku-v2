@@ -94,3 +94,24 @@ export function findClashes<T extends ClashSession>(
     student: who.studentId ? live.find((s) => s.studentId === who.studentId) ?? null : null,
   };
 }
+
+/**
+ * 同じ時間に同じ部屋を使う回の数（取り消した回・オンライン・自分自身は除く）。
+ * 部屋の定員と比べて、超えるなら赤で知らせる（入れることは止めない）
+ */
+export function countRoomOverlaps(
+  slot: Slot,
+  roomId: string | null | undefined,
+  sessions: Array<Slot & { id: string; status: string; roomId?: string | null; format?: string }>,
+  excludeId?: string
+): number {
+  if (!roomId) return 0;
+  return sessions.filter(
+    (s) =>
+      s.roomId === roomId &&
+      s.format !== "online" &&
+      s.status !== "cancelled" &&
+      s.id !== excludeId &&
+      overlaps(slot, s)
+  ).length;
+}

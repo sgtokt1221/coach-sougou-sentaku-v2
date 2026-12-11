@@ -29,6 +29,9 @@ import {
   useGoogleCalendarConnected,
   ClashLines,
   clashMessages,
+  roomFullLines,
+  RoomPicker,
+  useRooms,
   lessonChip,
   lessonControl,
   lessonFieldLabel,
@@ -223,18 +226,23 @@ export default function LessonEditDialog({
 
   const student = students.find((s) => s.uid === current?.studentId);
   const pendingAt = date && time ? toScheduledAt(date, time) : null;
+  const rooms = useRooms();
   const clashes = useMemo(() => {
     if (!current || !pendingAt) return [];
-    return clashMessages(
-      findClashes(
-        { scheduledAt: pendingAt, duration: current.duration ?? 60 },
-        { teacherId: current.teacherId, studentId: current.studentId, excludeId: current.id },
-        sessions
+    const slot = { scheduledAt: pendingAt, duration: current.duration ?? 60 };
+    return [
+      ...clashMessages(
+        findClashes(
+          slot,
+          { teacherId: current.teacherId, studentId: current.studentId, excludeId: current.id },
+          sessions
+        ),
+        staff.find((t) => t.uid === current.teacherId)?.displayName ?? current.teacherName ?? "講師",
+        current.studentName || "生徒"
       ),
-      staff.find((t) => t.uid === current.teacherId)?.displayName ?? current.teacherName ?? "講師",
-      current.studentName || "生徒"
-    );
-  }, [current, pendingAt, sessions, staff]);
+      ...(current.format === "online" ? [] : roomFullLines(slot, current.roomId, rooms, sessions, current.id)),
+    ];
+  }, [current, pendingAt, sessions, staff, rooms]);
 
   if (!current) {
     return <Dialog open={false} />;
@@ -379,7 +387,7 @@ export default function LessonEditDialog({
                       className={lessonChip(on)}
                       onClick={() => {
                         if (on) return;
-                        setCurrent({ ...current, format: f });
+                        setCurrent({ ...current, format: f, roomId: f === "online" ? null : current.roomId });
                         void save({ format: f });
                       }}
                     >
@@ -389,6 +397,16 @@ export default function LessonEditDialog({
                   );
                 })}
               </div>
+              {(current.format ?? "offline") === "offline" && (
+                <RoomPicker
+                  rooms={rooms}
+                  value={current.roomId ?? null}
+                  onChange={(v) => {
+                    setCurrent({ ...current, roomId: v });
+                    void save({ roomId: v });
+                  }}
+                />
+              )}
               {current.calendarEventId ? (
                 <CalendarAdded />
               ) : (current.format ?? "offline") === "online" && current.status === "scheduled" ? (

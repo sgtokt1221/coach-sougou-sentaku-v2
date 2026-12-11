@@ -15,7 +15,9 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { authFetch } from "@/lib/api/client";
 import { usePersistentDraft } from "@/hooks/usePersistentDraft";
-import { addMinutesToTime, lessonTimeOptions } from "@/lib/sessions/schedule";
+import { addDays, addMinutesToTime, lessonTimeOptions } from "@/lib/sessions/schedule";
+import type { Session } from "@/lib/types/session";
+import type { Room } from "@/lib/types/room";
 import type { RecurringClassTemplate } from "@/lib/types/recurring-class";
 import type { StudentListItem, TeacherListItem } from "@/lib/types/admin";
 import {
@@ -24,6 +26,10 @@ import {
   lessonFieldLabel as fieldLabel,
   lessonStaffLabel,
   lessonTone,
+  ClashLines,
+  roomFullLines,
+  RoomPicker,
+  useRooms,
 } from "@/components/admin/lesson-ui";
 
 /** 曜日（月始まりの並び。値は 0=日 .. 6=土） */
@@ -38,6 +44,44 @@ export const RECURRING_WEEKDAYS: { value: number; label: string }[] = [
 ];
 export const weekdayLabel = (w: number) => RECURRING_WEEKDAYS.find((d) => d.value === w)?.label ?? "";
 
+/** 曜日の表に並べるための週（月曜）。日付は画面に出さない */
+export const REF_MONDAY = "2001-01-01";
+export const dateOfWeekday = (w: number) => addDays(REF_MONDAY, w === 0 ? 6 : w - 1);
+export const weekdayOfDate = (date: string) => {
+  const i = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${REF_MONDAY}T00:00:00Z`)) / 86_400_000);
+  return i === 6 ? 0 : i + 1;
+};
+
+/** 毎週の授業を表の回の形にする（止めている登録は cancelled） */
+export function templateAsSession(t: RecurringClassTemplate): Session {
+  return {
+    id: t.id,
+    studentId: t.studentId,
+    studentName: t.studentName,
+    teacherId: t.teacherId ?? "",
+    teacherName: t.teacherName ?? "",
+    type: "general",
+    isResearch: t.isResearch === true,
+    status: t.active === false ? "cancelled" : "scheduled",
+    format: t.format,
+    roomId: t.roomId ?? null,
+    scheduledAt: `${dateOfWeekday(t.weekday)}T${t.startTime}:00`,
+    duration: t.duration ?? 60,
+  } as Session;
+}
+
+/** 同じ曜日・時間に同じ部屋の毎週の授業が定員を超えるとき */
+function weeklyRoomFull(form: Form, rooms: Room[], templates: RecurringClassTemplate[], excludeId?: string) {
+  if (form.format === "online" || !form.roomId) return [];
+  return roomFullLines(
+    { scheduledAt: `${dateOfWeekday(form.weekday)}T${form.time}:00`, duration: form.duration },
+    form.roomId,
+    rooms,
+    templates.map(templateAsSession),
+    excludeId
+  );
+}
+
 const DURATIONS = [60, 90, 120];
 
 /** 足すときに決まっていること（表でなぞった曜日・時刻・長さ、生徒の「毎週を決める」） */
@@ -46,6 +90,9 @@ export interface RecurringCreateInitial {
   time?: string;
   duration?: number;
   studentId?: string;
+  /** 表の部屋の列で押したときのやり方と部屋 */
+  format?: "online" | "offline";
+  roomId?: string | null;
 }
 
 export type RecurringDialogTarget =
@@ -60,6 +107,8 @@ interface Form {
   duration: number;
   research: boolean;
   format: "online" | "offline";
+  /** 部屋（空は部屋なし）。対面のときだけ */
+  roomId: string;
 }
 
 const EMPTY: Form = {
@@ -70,6 +119,7 @@ const EMPTY: Form = {
   duration: 60,
   research: false,
   format: "offline",
+  roomId: "",
 };
 
 interface Props {
@@ -79,13 +129,15 @@ interface Props {
   onChanged: () => void;
   students: StudentListItem[];
   staff: TeacherListItem[];
+  /** 定員を比べる相手（今の毎週の授業） */
+  templates: RecurringClassTemplate[];
 }
 
 /**
  * 毎週の授業を足す・直す。足すときは書きかけを残し、直すときは変えた項目をその場で保存する。
  * 登録を直しても、もう作った回は変えない（変えるのは次に作る回から）。
  */
-export default function RecurringLessonDialog({ target, onClose, onChanged, students, staff }: Props) {
+export default function RecurringLessonDialog({ target, onClose, onChanged, students, staff, templates }: Props) {
   if (target?.mode === "edit") {
     return (
       <EditDialog
@@ -95,6 +147,7 @@ export default function RecurringLessonDialog({ target, onClose, onChanged, stud
         onChanged={onChanged}
         students={students}
         staff={staff}
+        templates={templates}
       />
     );
   }
@@ -105,6 +158,7 @@ export default function RecurringLessonDialog({ target, onClose, onChanged, stud
       onChanged={onChanged}
       students={students}
       staff={staff}
+      templates={templates}
     />
   );
 }
@@ -125,12 +179,14 @@ function Fields({
   idPrefix,
   staff,
   assignedIds,
+  rooms,
 }: {
   form: Form;
   set: <K extends keyof Form>(k: K, v: Form[K]) => void;
   idPrefix: string;
   staff: TeacherListItem[];
   assignedIds?: string[];
+  rooms: Room[];
 }) {
   return (
     <>
@@ -250,6 +306,9 @@ function Fields({
             オンライン
           </button>
         </div>
+        {form.format === "offline" && (
+          <RoomPicker rooms={rooms} value={form.roomId || null} onChange={(v) => set("roomId", v ?? "")} />
+        )}
       </div>
     </>
   );
@@ -261,14 +320,17 @@ function CreateDialog({
   onChanged,
   students,
   staff,
+  templates,
 }: {
   initial: RecurringCreateInitial | null;
   onClose: () => void;
   onChanged: () => void;
   students: StudentListItem[];
   staff: TeacherListItem[];
+  templates: RecurringClassTemplate[];
 }) {
   const open = initial !== null;
+  const rooms = useRooms();
   const [form, setForm] = useState<Form>(EMPTY);
   const [submitting, setSubmitting] = useState(false);
   const defaultTeacherFor = useDefaultTeacher(students, staff);
@@ -289,6 +351,8 @@ function CreateDialog({
     if (initial.weekday !== undefined) next.weekday = initial.weekday;
     if (initial.time) next.time = initial.time;
     if (initial.duration) next.duration = initial.duration;
+    if (initial.format) next.format = initial.format;
+    if (initial.roomId !== undefined) next.roomId = initial.roomId ?? "";
     if (initial.studentId && initial.studentId !== form.studentId) {
       next.studentId = initial.studentId;
       next.teacherId = defaultTeacherFor(initial.studentId);
@@ -314,6 +378,7 @@ function CreateDialog({
           duration: form.duration,
           isResearch: form.research,
           format: form.format,
+          roomId: form.format === "offline" && form.roomId ? form.roomId : null,
         }),
       });
       if (!res.ok) {
@@ -367,7 +432,15 @@ function CreateDialog({
               ))}
             </select>
           </div>
-          <Fields form={form} set={set} idPrefix="recurring" staff={staff} assignedIds={student?.assignedTeacherIds} />
+          <Fields
+            form={form}
+            set={set}
+            idPrefix="recurring"
+            staff={staff}
+            assignedIds={student?.assignedTeacherIds}
+            rooms={rooms}
+          />
+          <ClashLines lines={weeklyRoomFull(form, rooms, templates)} />
         </DialogBody>
         <DialogFooter className="flex-row [&>button]:w-auto">
           <Button
@@ -392,6 +465,7 @@ function toForm(t: RecurringClassTemplate): Form {
     duration: t.duration ?? 60,
     research: t.isResearch === true,
     format: t.format === "online" ? "online" : "offline",
+    roomId: t.format === "online" ? "" : (t.roomId ?? ""),
   };
 }
 
@@ -402,6 +476,7 @@ const PATCH_KEY: Record<Exclude<keyof Form, "studentId">, string> = {
   duration: "duration",
   research: "isResearch",
   format: "format",
+  roomId: "roomId",
 };
 
 function EditDialog({
@@ -410,13 +485,16 @@ function EditDialog({
   onChanged,
   students,
   staff,
+  templates,
 }: {
   template: RecurringClassTemplate;
   onClose: () => void;
   onChanged: () => void;
   students: StudentListItem[];
   staff: TeacherListItem[];
+  templates: RecurringClassTemplate[];
 }) {
+  const rooms = useRooms();
   const [current, setCurrent] = useState(template);
   const [form, setForm] = useState<Form>(() => toForm(template));
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -447,7 +525,8 @@ function EditDialog({
   }
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
-    setForm((f) => ({ ...f, [k]: v }));
+    // オンラインにすると部屋は外れる（サーバーも外す）
+    setForm((f) => ({ ...f, [k]: v, ...(k === "format" && v === "online" ? { roomId: "" } : {}) }));
     if (k !== "studentId") void save({ [PATCH_KEY[k as Exclude<keyof Form, "studentId">]]: v });
   };
 
@@ -482,7 +561,15 @@ function EditDialog({
           </p>
         </DialogHeader>
         <DialogBody className="space-y-5 px-5 py-5">
-          <Fields form={form} set={set} idPrefix="recurring-edit" staff={staff} assignedIds={student?.assignedTeacherIds} />
+          <Fields
+            form={form}
+            set={set}
+            idPrefix="recurring-edit"
+            staff={staff}
+            assignedIds={student?.assignedTeacherIds}
+            rooms={rooms}
+          />
+          <ClashLines lines={weeklyRoomFull(form, rooms, templates, template.id)} />
           <Button
             variant="outline"
             className="h-12 w-full rounded-xl text-base"

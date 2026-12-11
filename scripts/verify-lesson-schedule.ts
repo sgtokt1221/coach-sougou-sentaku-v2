@@ -6,6 +6,7 @@ import {
   SCHEDULED_AT_PATTERN,
   addDays,
   addMinutesToTime,
+  countRoomOverlaps,
   findClashes,
   lessonTimeOptions,
   overlaps,
@@ -90,6 +91,23 @@ check(formatSessionTimeJst("2026-12-17T08:00:00.000Z") === "12/17(木) 17:00", "
   check(t.startIso === "2026-12-17T08:00:00.000Z" && t.endIso === "2026-12-17T09:30:00.000Z", "カレンダー: 17:00〜18:30 JST");
   const u = sessionEventTimes({ scheduledAt: "2026-12-17T17:00", duration: null });
   check(u.endIso === "2026-12-17T09:00:00.000Z", "カレンダー: 長さ未設定は60分");
+}
+
+// 部屋の定員（同じ時間・同じ部屋の回の数。取り消し・オンライン・自分は数えない）
+{
+  const base = { status: "scheduled", duration: 60 };
+  const ss = [
+    { ...base, id: "a", roomId: "r1", scheduledAt: "2026-12-17T17:00:00" },
+    { ...base, id: "b", roomId: "r1", scheduledAt: "2026-12-17T17:30:00", status: "cancelled" },
+    { ...base, id: "c", roomId: "r1", scheduledAt: "2026-12-17T17:00:00", format: "online" },
+    { ...base, id: "d", roomId: "r2", scheduledAt: "2026-12-17T17:00:00" },
+    { ...base, id: "e", roomId: "r1", scheduledAt: "2026-12-17T18:00:00" },
+  ];
+  const slot = { scheduledAt: "2026-12-17T17:00:00", duration: 60 };
+  check(countRoomOverlaps(slot, "r1", ss) === 1, "部屋: 同じ部屋・重なる回だけ数える");
+  check(countRoomOverlaps(slot, "r1", ss, "a") === 0, "部屋: 自分は数えない");
+  check(countRoomOverlaps({ ...slot, duration: 90 }, "r1", ss) === 2, "部屋: 長いと次の回とも重なる");
+  check(countRoomOverlaps(slot, null, ss) === 0, "部屋: 部屋なしは数えない");
 }
 
 if (failed) {

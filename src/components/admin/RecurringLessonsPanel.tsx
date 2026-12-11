@@ -14,22 +14,18 @@ import { ApiErrorBanner } from "@/components/admin/ApiErrorBanner";
 import SessionCalendar from "@/components/admin/SessionCalendar";
 import RecurringLessonDialog, {
   RECURRING_WEEKDAYS,
+  REF_MONDAY,
+  templateAsSession,
+  weekdayOfDate,
   type RecurringDialogTarget,
 } from "@/components/admin/RecurringLessonDialog";
-import { lessonTone } from "@/components/admin/lesson-ui";
-import { addDays, addMinutesToTime, splitScheduledAt, todayJst } from "@/lib/sessions/schedule";
+import { lessonTone, useLessonZoom, useRooms, ZoomSlider } from "@/components/admin/lesson-ui";
+import { addMinutesToTime, splitScheduledAt, todayJst } from "@/lib/sessions/schedule";
 import { parseScheduledAt } from "@/lib/types/session";
 import type { Session } from "@/lib/types/session";
 import type { RecurringClassTemplate } from "@/lib/types/recurring-class";
 import type { StudentListItem, TeacherListItem } from "@/lib/types/admin";
 
-/** 曜日の表に並べるための週（月曜）。日付は画面に出さない */
-const REF_MONDAY = "2001-01-01";
-const dateOfWeekday = (w: number) => addDays(REF_MONDAY, w === 0 ? 6 : w - 1);
-const weekdayOfDate = (date: string) => {
-  const i = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${REF_MONDAY}T00:00:00Z`)) / 86_400_000);
-  return i === 6 ? 0 : i + 1;
-};
 
 interface GenPlan {
   month: string;
@@ -91,26 +87,10 @@ export default function RecurringLessonsPanel({ coachStudents, staff, sessions, 
   };
 
   // 表に出すための見かけの回（止めている登録は cancelled）
-  const pseudo = useMemo(
-    () =>
-      templates.map(
-        (t) =>
-          ({
-            id: t.id,
-            studentId: t.studentId,
-            studentName: t.studentName,
-            teacherId: t.teacherId ?? "",
-            teacherName: t.teacherName ?? "",
-            type: "general",
-            isResearch: t.isResearch === true,
-            status: t.active === false ? "cancelled" : "scheduled",
-            format: t.format,
-            scheduledAt: `${dateOfWeekday(t.weekday)}T${t.startTime}:00`,
-            duration: t.duration ?? 60,
-          }) as Session
-      ),
-    [templates]
-  );
+  const pseudo = useMemo(() => templates.map(templateAsSession), [templates]);
+  const rooms = useRooms();
+  const roomName = (id?: string | null) => rooms.find((r) => r.id === id)?.name;
+  const [zoom, setZoom] = useLessonZoom();
   const byId = useMemo(() => new Map(templates.map((t) => [t.id, t])), [templates]);
 
   async function patch(id: string, body: Record<string, unknown>) {
@@ -204,6 +184,9 @@ export default function RecurringLessonsPanel({ coachStudents, staff, sessions, 
           <h2 id="recurring-week" className="flex-1 text-[17px] font-bold">
             毎週の授業
           </h2>
+          <div className="hidden lg:block">
+            <ZoomSlider value={zoom} onChange={setZoom} />
+          </div>
           <Button size="sm" onClick={() => setTarget({ mode: "create", initial: {} })}>
             <Plus className="size-4" />
             足す
@@ -221,11 +204,18 @@ export default function RecurringLessonsPanel({ coachStudents, staff, sessions, 
               const t = byId.get(s.id);
               if (t) setTarget({ mode: "edit", template: t });
             }}
-            onClickEmptySlot={(date, time, duration) =>
-              setTarget({ mode: "create", initial: { weekday: weekdayOfDate(date), time, duration } })
+            onClickEmptySlot={(date, time, duration, place) =>
+              setTarget({
+                mode: "create",
+                initial: { weekday: weekdayOfDate(date), time, duration, format: place?.format, roomId: place?.roomId },
+              })
             }
-            onMoveSession={(s, date, time) => patch(s.id, { weekday: weekdayOfDate(date), startTime: time })}
+            onMoveSession={(s, date, time, place) =>
+              patch(s.id, { weekday: weekdayOfDate(date), startTime: time, ...(place ?? {}) })
+            }
             onResizeSession={(s, duration) => patch(s.id, { duration })}
+            rooms={rooms}
+            zoom={zoom}
           />
         </div>
 
@@ -265,6 +255,7 @@ export default function RecurringLessonsPanel({ coachStudents, staff, sessions, 
                         <span className={cn("text-sm", !stopped && tone.fg)}>
                           {t.startTime}〜{addMinutesToTime(t.startTime, t.duration ?? 60)}
                           {t.teacherName ? `・${t.teacherName}` : "・講師を決める"}
+                          {t.format !== "online" && roomName(t.roomId) ? `・${roomName(t.roomId)}` : ""}
                           {stopped ? "・止めている" : `・${t.isResearch ? "探究授業" : "面談"}`}
                         </span>
                       </button>
@@ -311,6 +302,7 @@ export default function RecurringLessonsPanel({ coachStudents, staff, sessions, 
         onChanged={() => void refresh()}
         students={coachStudents}
         staff={staff}
+        templates={templates}
       />
     </div>
   );

@@ -15,7 +15,8 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { SegmentControl } from "@/components/shared/SegmentControl";
 import LessonCreateSheet, { type LessonCreateInitial } from "@/components/admin/LessonCreateSheet";
 import LessonEditDialog from "@/components/admin/LessonEditDialog";
-import SessionCalendar from "@/components/admin/SessionCalendar";
+import SessionCalendar, { type LessonPlace } from "@/components/admin/SessionCalendar";
+import { useLessonZoom, useRooms, ZoomSlider } from "@/components/admin/lesson-ui";
 import AdminSessionList from "@/components/admin/AdminSessionList";
 import RecurringLessonsPanel from "@/components/admin/RecurringLessonsPanel";
 import { addDays, splitScheduledAt, todayJst, weekStartMonday } from "@/lib/sessions/schedule";
@@ -44,6 +45,8 @@ export default function AdminSessionsPage() {
   const [createInitial, setCreateInitial] = useState<LessonCreateInitial | null>(null);
   // 「予定を直す」で開いている回
   const [editing, setEditing] = useState<Session | null>(null);
+  const rooms = useRooms();
+  const [zoom, setZoom] = useLessonZoom();
 
   const { data: allSessions = [], mutate: mutateSessions, error: sessionsError } = useAuthSWR<Session[]>('/api/sessions');
   // 授業を入れる生徒: コーチプランの担当生徒全員
@@ -70,21 +73,29 @@ export default function AdminSessionsPage() {
     await mutateSessions();
   };
 
-  // 回をつまんで別の日時へ。動かしたらその場で生徒に1通
-  const handleMoveSession = async (session: Session, date: string, time: string) => {
+  // 回をつまんで別の日時・部屋へ。日時を動かしたらその場で生徒に1通
+  const handleMoveSession = async (session: Session, date: string, time: string, place?: LessonPlace) => {
     const next = `${date}T${time}:00`;
-    if (next === session.scheduledAt) return;
+    const timeChanged = next !== session.scheduledAt;
+    const body: Record<string, unknown> = {};
+    if (timeChanged) body.scheduledAt = next;
+    if (place) {
+      if (place.format !== (session.format ?? "offline")) body.format = place.format;
+      body.roomId = place.roomId;
+    }
+    if (Object.keys(body).length === 0) return;
     try {
       const res = await authFetch(`/api/sessions/${session.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scheduledAt: next }),
+        body: JSON.stringify(body),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         throw new Error(data?.error ?? "動かせませんでした");
       }
       await mutateSessions();
+      if (!timeChanged) return;
       void authFetch(`/api/sessions/${session.id}/schedule-changed`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -182,7 +193,8 @@ export default function AdminSessionsPage() {
               <Button variant="outline" size="icon" aria-label="次の週" onClick={() => setWeekStart((w) => addDays(w, 7))}>
                 <ChevronRight className="size-4" />
               </Button>
-              <span className="ml-2 text-[17px] font-bold">{weekLabel(weekStart)}</span>
+              <span className="ml-2 flex-1 text-[17px] font-bold">{weekLabel(weekStart)}</span>
+              <ZoomSlider value={zoom} onChange={setZoom} />
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
               <SessionCalendar
@@ -190,9 +202,13 @@ export default function AdminSessionsPage() {
                 today={today}
                 sessions={weekSessions}
                 onClickSession={handleClickSession}
-                onClickEmptySlot={(date, time, duration) => setCreateInitial({ date, time, duration })}
+                onClickEmptySlot={(date, time, duration, place) =>
+                  setCreateInitial({ date, time, duration, format: place?.format, roomId: place?.roomId })
+                }
                 onMoveSession={handleMoveSession}
                 onResizeSession={handleResizeSession}
+                rooms={rooms}
+                zoom={zoom}
               />
             </div>
           </div>

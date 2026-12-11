@@ -34,6 +34,9 @@ import {
   lessonControl as control,
   lessonFieldLabel as fieldLabel,
   lessonStaffLabel,
+  roomFullLines,
+  RoomPicker,
+  useRooms,
 } from "@/components/admin/lesson-ui";
 
 /** 開くときに決まっていること（表の空き枠・生徒のドロップ・ボタン） */
@@ -43,6 +46,9 @@ export interface LessonCreateInitial {
   /** 表でなぞった長さ（分） */
   duration?: number;
   studentId?: string;
+  /** 表の部屋の列で押したときのやり方と部屋 */
+  format?: "online" | "offline";
+  roomId?: string | null;
 }
 
 interface Props {
@@ -67,6 +73,8 @@ interface Form {
   teacherId: string;
   kind: Kind;
   format: Format;
+  /** 部屋（空は部屋なし）。対面のときだけ */
+  roomId: string;
   notes: string;
   /** オンラインのとき Google カレンダーに入れて生徒を招く */
   calendar: boolean;
@@ -80,6 +88,7 @@ const EMPTY: Form = {
   teacherId: "",
   kind: "general",
   format: "offline",
+  roomId: "",
   notes: "",
   calendar: true,
 };
@@ -131,6 +140,8 @@ export default function LessonCreateSheet({
     if (initial.date) next.date = initial.date;
     if (initial.time !== undefined) next.time = initial.time;
     if (initial.duration) next.duration = initial.duration;
+    if (initial.format) next.format = initial.format;
+    if (initial.roomId !== undefined) next.roomId = initial.roomId ?? "";
     if (initial.studentId && initial.studentId !== form.studentId) {
       next.studentId = initial.studentId;
       next.teacherId = defaultTeacherFor(initial.studentId);
@@ -169,21 +180,26 @@ export default function LessonCreateSheet({
     return parts.join("・");
   }, [student, sessions]);
 
-  // 重なり: 講師と生徒それぞれ。止めはせず、赤で出す
+  const rooms = useRooms();
+  const roomId = form.format === "offline" && form.roomId ? form.roomId : null;
+  // 重なり: 講師と生徒それぞれと、部屋の定員。止めはせず、赤で出す
   const clashes = useMemo(
     () =>
       scheduledAt
-        ? clashMessages(
-            findClashes(
-              { scheduledAt, duration: form.duration },
-              { teacherId: form.teacherId, studentId: form.studentId },
-              sessions
+        ? [
+            ...clashMessages(
+              findClashes(
+                { scheduledAt, duration: form.duration },
+                { teacherId: form.teacherId, studentId: form.studentId },
+                sessions
+              ),
+              staff.find((t) => t.uid === form.teacherId)?.displayName ?? "講師",
+              student?.displayName ?? "生徒"
             ),
-            staff.find((t) => t.uid === form.teacherId)?.displayName ?? "講師",
-            student?.displayName ?? "生徒"
-          )
+            ...roomFullLines({ scheduledAt, duration: form.duration }, roomId, rooms, sessions),
+          ]
         : [],
-    [scheduledAt, form.duration, form.teacherId, form.studentId, sessions, staff, student]
+    [scheduledAt, form.duration, form.teacherId, form.studentId, sessions, staff, student, roomId, rooms]
   );
 
   const timeOptions = lessonTimeOptions(form.time);
@@ -208,6 +224,7 @@ export default function LessonCreateSheet({
           type,
           isResearch,
           format: form.format,
+          roomId,
           notes: form.notes.trim() || undefined,
           clientRequestId: requestIdRef.current,
         }),
@@ -405,6 +422,9 @@ export default function LessonCreateSheet({
                 オンライン
               </button>
             </div>
+            {form.format === "offline" && (
+              <RoomPicker rooms={rooms} value={form.roomId || null} onChange={(v) => set("roomId", v ?? "")} />
+            )}
             {form.format === "online" &&
               (calendarConnected === false ? (
                 <CalendarConnectLink />
