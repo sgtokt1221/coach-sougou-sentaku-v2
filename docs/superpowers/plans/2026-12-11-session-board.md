@@ -34,7 +34,7 @@
 4. 途中の文へのコメント — 2026-12-11 実装（boardComments/{id}、講師だけが書く・取り消す。位置は board-comment.ts の locateAnchor で表示のたびに探す。生徒は引用を押すとその文が選ばれる）
 5. 同時編集・書類の項目 — 小論文の同時編集を 2026-12-11 実装（段階4より先。ユーザー「Google ドキュメントみたいにお互いのが見える」）。書類の項目も 2026-12-11 実装（一緒に直す: 正本は documents.content、writeDocumentContent が boardLink を見て写しも書く。boardLink は出している間だけ・3時間で失効。白紙から書き直す: essayDrafts kind documentRewrite、講師の「書類に反映」で置き換え。どちらも前の本文を版 before-session に残す）
 6. AI コーチ（授業中）・止める・ヒント — 2026-12-11 実装（POST .../board/items/[itemId]/coach。正本 essayCoachThreads/sb_{sid}_{itemId}（sessionId・mode lesson）、写し boardCoach/{itemId}。プロンプトは board-coach.ts（問い返し・短く・見本の全文なし。ふつうのコーチのプロンプトは使わない）。止める印は board/state の coachPausedAt（3時間で切れる）。進行中の回で止めている間は /api/essay/coach と section-coach（生徒だけ）も 403。先生へのヒントは押したときだけ作り teacherOnly/board に置く。授業の会話は GET /api/essay/coach?topic= から外す）
-7. 添削に出す・紙の答案を撮る
+7. 添削に出す・紙の答案を撮る — 作らない（2026-12-11 ユーザー「いらん」。類題は短い問題ばかりで正式な添削に載せる必要がない。紙の答案も不要）
 8. 判定・報告・まとめ
 9. オンラインの回・スマホの仕上げ（板は CallRoom の兄弟に置く。通話が切れても板を消さない）
 
