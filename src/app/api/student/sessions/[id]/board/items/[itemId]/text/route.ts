@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
-import { BoardError } from "@/lib/sessions/board-store";
-import {
-  loadStudentBoardText,
-  saveStudentBoardText,
-} from "@/lib/sessions/board-text-store";
+import { boardTextGet, boardTextPost } from "@/lib/sessions/board-text-route";
 
 type Params = { params: Promise<{ id: string; itemId: string }> };
 
@@ -20,18 +16,7 @@ async function setup(request: NextRequest) {
       ),
     };
   }
-  return { db: adminDb, uid: auth.uid };
-}
-
-function fail(err: unknown) {
-  if (err instanceof BoardError) {
-    return NextResponse.json({ error: err.message }, { status: err.status });
-  }
-  console.error("[board text] failed:", err);
-  return NextResponse.json(
-    { error: "答案を保存できませんでした" },
-    { status: 500 }
-  );
+  return { db: adminDb, writer: { role: "student" as const, uid: auth.uid } };
 }
 
 /** GET — 授業で出された問題に書いている自分の答案 */
@@ -39,54 +24,13 @@ export async function GET(request: NextRequest, { params }: Params) {
   const s = await setup(request);
   if ("error" in s) return s.error;
   const { id, itemId } = await params;
-  try {
-    return NextResponse.json(
-      await loadStudentBoardText(s.db, id, s.uid, itemId)
-    );
-  } catch (err) {
-    return fail(err);
-  }
+  return boardTextGet(s.db, id, s.writer, itemId);
 }
 
-/**
- * POST — 答案を保存する。body: { text, baseRev }。
- * baseRev は最後に読んだ・保存した版。今の版と違えば 409 と今の答案を返す。
- */
+/** POST — 答案を保存する。body: { text, baseRev } */
 export async function POST(request: NextRequest, { params }: Params) {
   const s = await setup(request);
   if ("error" in s) return s.error;
   const { id, itemId } = await params;
-  const body = (await request.json().catch(() => null)) as Record<
-    string,
-    unknown
-  > | null;
-  if (
-    typeof body?.text !== "string" ||
-    typeof body.baseRev !== "number" ||
-    !Number.isInteger(body.baseRev)
-  ) {
-    return NextResponse.json({ error: "入力が不正です" }, { status: 400 });
-  }
-  try {
-    const result = await saveStudentBoardText(
-      s.db,
-      id,
-      s.uid,
-      itemId,
-      body.text,
-      body.baseRev
-    );
-    if (!result.ok) {
-      return NextResponse.json(
-        {
-          error: "別の画面でより新しい答案が保存されています",
-          ...result.current,
-        },
-        { status: 409 }
-      );
-    }
-    return NextResponse.json(result.text);
-  } catch (err) {
-    return fail(err);
-  }
+  return boardTextPost(request, s.db, id, s.writer, itemId);
 }

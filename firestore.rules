@@ -178,6 +178,15 @@ service cloud.firestore {
         );
         allow write: if false;
       }
+      // 授業の板で生徒が書いている答案の写し。読める人は板と同じ。書くのはサーバーだけ
+      match /boardTexts/{itemId} {
+        allow read: if request.auth != null && (
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.studentId == request.auth.uid ||
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.teacherId == request.auth.uid ||
+          isSuperAdmin()
+        );
+        allow write: if false;
+      }
     }
 
     // ビデオ通話: 参加者のみ読める。書き込みはサーバー(Admin SDK)だけ。

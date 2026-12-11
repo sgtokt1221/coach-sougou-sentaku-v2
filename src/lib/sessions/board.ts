@@ -114,11 +114,15 @@ export const BOARD_KIND_LABELS: Record<BoardItemKind, string> = {
  * 正本は users/{uid}/essayDrafts/{boardDraftId}。両方を同じトランザクションで書く。
  * rev は保存のたびに 1 ずつ増える整数。古い版からの保存は断る（409）。
  */
+export type BoardTextEditor = "student" | "teacher";
+
 export interface BoardText {
   text: string;
   rev: number;
   /** ISO 文字列。まだ何も書いていなければ空 */
   updatedAt: string;
+  /** 最後に保存した側（役割だけ。誰かは置かない） */
+  editor?: BoardTextEditor;
 }
 
 /** 答案1件の長さの上限（ふつうの下書きと同じ） */
@@ -135,6 +139,9 @@ export function readBoardText(data: unknown): BoardText {
     text: typeof d.text === "string" ? d.text : "",
     rev: typeof d.rev === "number" && Number.isInteger(d.rev) ? d.rev : 0,
     updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : "",
+    ...(d.editor === "student" || d.editor === "teacher"
+      ? { editor: d.editor }
+      : {}),
   };
 }
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2, MonitorUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SharedBoardTextEditor } from "@/components/sessions/SharedBoardTextEditor";
 import { authFetch } from "@/lib/api/client";
 import { useAuthSWR } from "@/lib/api/swr";
 import {
@@ -28,8 +29,7 @@ interface BoardResponse {
   texts: Record<string, BoardText>;
 }
 
-/** 生徒が書いているのが届くまでの間隔（生徒側は打ち終わり0.8秒・最長2秒で保存） */
-const TEXT_POLL_MS = 3000;
+const PAST_ANSWERS_POLL_MS = 5000;
 
 function timeLabel(iso: string) {
   const d = new Date(iso);
@@ -74,13 +74,16 @@ export function SessionBoardPanel({
   sessionId: string;
   active: boolean;
 }) {
-  // 授業タブを開いていて小論文を出したことがある間は、生徒の答案を読み直し続ける
+  // 下げた小論文があれば読み直す（下げる直前に生徒が打った分は、下げたあとに届く）
   const { data, error, isLoading, mutate } = useAuthSWR<BoardResponse>(
     `/api/admin/sessions/${sessionId}/board`,
     {
       refreshInterval: (latest) =>
-        active && latest?.board?.items.some((i) => i.kind === "essay")
-          ? TEXT_POLL_MS
+        active &&
+        latest?.board?.items.some(
+          (i) => i.kind === "essay" && i.id !== latest.board?.activeItemId
+        )
+          ? PAST_ANSWERS_POLL_MS
           : 0,
     }
   );
@@ -104,9 +107,8 @@ export function SessionBoardPanel({
       const json = await res.json().catch(() => ({}));
       if (!res.ok)
         throw new Error(json.error || "生徒の画面を変えられませんでした");
-      await mutate((prev) => (prev ? { ...prev, board: json.board } : prev), {
-        revalidate: false,
-      });
+      // 下げた問題の答案（書いた答案）も読み直す
+      await mutate((prev) => (prev ? { ...prev, board: json.board } : prev));
     } catch (e) {
       setActionError(
         e instanceof Error ? e.message : "生徒の画面を変えられませんでした"
@@ -155,11 +157,6 @@ export function SessionBoardPanel({
                     表示中・{BOARD_KIND_LABELS[shown.kind]}
                   </div>
                   <p className="mt-1 text-base font-semibold">{shown.prompt}</p>
-                  {shown.kind === "essay" && (
-                    <div className="mt-3">
-                      <StudentAnswer item={shown} text={texts[shown.id]} />
-                    </div>
-                  )}
                 </div>
                 <Button
                   size="sm"
@@ -172,6 +169,18 @@ export function SessionBoardPanel({
                   )}
                   下げる
                 </Button>
+                {shown.kind === "essay" && (
+                  <div className="basis-full">
+                    <SharedBoardTextEditor
+                      key={shown.id}
+                      sessionId={sessionId}
+                      item={shown}
+                      url={`/api/admin/sessions/${sessionId}/board/items/${shown.id}/text`}
+                      role="teacher"
+                      label="生徒の答案"
+                    />
+                  </div>
+                )}
               </div>
             ) : (
               <p className="text-muted-foreground text-sm">
