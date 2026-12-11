@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { loadBoardDigest } from "@/lib/sessions/board-digest-store";
 import { requireRole, scopeStudentById } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import { proposeCoachingSummary } from "@/lib/ai/coaching-summary-propose";
@@ -70,14 +71,16 @@ export async function POST(request: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "AI 機能は現在利用できません" }, { status: 503 });
   }
   const s = g.session;
+  const board = await loadBoardDigest(g.db, g.sessionId);
   const hasMaterial =
+    board.length > 0 ||
     !!s.lessonTranscript?.fullText?.trim() ||
     !!s.debrief?.notes?.trim() ||
     (s.debrief?.reflectionPoints?.length ?? 0) > 0 ||
     !!s.summary?.overview?.trim();
   if (!hasMaterial) {
     return NextResponse.json(
-      { error: "授業の記録（録音・メモ・振り返り）がまだありません" },
+      { error: "授業の記録（録音・板・メモ・振り返り）がまだありません" },
       { status: 400 }
     );
   }
@@ -104,6 +107,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       summary,
       session: s,
       weaknesses,
+      board,
     });
   } catch (err) {
     console.error("[coaching-summary/propose] failed:", err);

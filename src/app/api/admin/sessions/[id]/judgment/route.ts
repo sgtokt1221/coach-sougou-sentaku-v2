@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import { judgeSession } from "@/lib/ai/session-judge";
+import { loadBoardDigest } from "@/lib/sessions/board-digest-store";
 import {
   loadJudgment,
   saveJudgmentAi,
@@ -38,7 +39,12 @@ async function guard(request: NextRequest, params: Params["params"]) {
 export async function GET(request: NextRequest, { params }: Params) {
   const g = await guard(request, params);
   if ("error" in g) return g.error;
-  return NextResponse.json({ judgment: await loadJudgment(g.db, g.id) });
+  const [judgment, board] = await Promise.all([
+    loadJudgment(g.db, g.id),
+    loadBoardDigest(g.db, g.id),
+  ]);
+  // 録音しなかった回でも、板を使っていれば「判定する」を押せるように
+  return NextResponse.json({ judgment, hasBoard: board.length > 0 });
 }
 
 /** POST — 判定する（作り直しも同じ。講師の直しは残す） */
@@ -53,11 +59,17 @@ export async function POST(request: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "台本（ゴールと問いかけ）がありません" }, { status: 400 });
   }
   const transcript = g.session.lessonTranscript;
-  if (!transcript || (transcript.segments ?? []).length === 0) {
-    return NextResponse.json({ error: "文字起こしがありません" }, { status: 400 });
+  const hasTranscript = (transcript?.segments ?? []).length > 0;
+  // 録音しなかった回も、授業の板を使っていれば板で判定する
+  const board = await loadBoardDigest(g.db, g.id);
+  if (!hasTranscript && board.length === 0) {
+    return NextResponse.json(
+      { error: "文字起こしも、授業の板に書いたものもありません" },
+      { status: 400 }
+    );
   }
   try {
-    const ai = await judgeSession({ plan, transcript });
+    const ai = await judgeSession({ plan, transcript, board });
     await saveJudgmentAi(g.db, g.id, ai);
   } catch (err) {
     console.error("[judgment] failed:", err);

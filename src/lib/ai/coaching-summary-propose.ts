@@ -1,4 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
+import {
+  digestTexts,
+  formatBoardDigest,
+  type BoardDigestItem,
+} from "@/lib/sessions/board-digest";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
@@ -33,6 +38,8 @@ export interface ProposeInput {
   session: Session;
   /** 講師の画面で見えている課題（名前・段階） */
   weaknesses: { name: string; stage: string }[];
+  /** 授業の板（講師が出した問題・生徒が書いた本文・講師のコメント）。板を使わなかった回は空 */
+  board?: BoardDigestItem[];
 }
 
 export interface ProposeOutput {
@@ -70,6 +77,7 @@ export async function proposeCoachingSummary(
   client: Anthropic = new Anthropic()
 ): Promise<ProposeOutput> {
   const { session, summary } = input;
+  const board = input.board ?? [];
   const fullTranscript = session.lessonTranscript?.fullText?.trim() ?? "";
   const truncated = fullTranscript.length > TRANSCRIPT_LIMIT;
   const transcript = truncated ? fullTranscript.slice(0, TRANSCRIPT_LIMIT) : fullTranscript;
@@ -129,6 +137,8 @@ export async function proposeCoachingSummary(
       truncated ? "文字起こし（長いので途中まで）" : "文字起こし",
       transcript
     ),
+    // 板を使わなかった回は今までと同じ入力にする
+    ...(board.length ? [block("授業の板（生徒が画面に書いたもの）", formatBoardDigest(board))] : []),
   ].join("\n\n");
 
   const response = await client.messages.parse({
@@ -160,7 +170,8 @@ export async function proposeCoachingSummary(
     triedMoves: out.triedMoves.slice(0, 5).map((m) => {
       const reaction = m.reaction.trim().slice(0, 300);
       // 生徒の発言に無い答え（言い換え）は出さない。話者の分かれていない録音は全文で照らす
-      const pool = norm(studentText || fullTranscript);
+      // 板に書いた本文から写した答えも認める
+      const pool = norm([studentText || fullTranscript, ...digestTexts(board)].join("\n"));
       return {
         move: m.move.trim().slice(0, 200),
         reaction: reaction && pool.includes(norm(reaction)) ? reaction : "",

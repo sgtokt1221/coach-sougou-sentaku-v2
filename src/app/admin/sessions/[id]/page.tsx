@@ -653,6 +653,7 @@ export default function AdminSessionDetailPage() {
                     !!session.prepPlan &&
                     (session.lessonTranscript?.segments?.length ?? 0) > 0
                   }
+                  hasPlan={!!session.prepPlan}
                 />
                 {/* AI の下書きが届いたら、打っている途中でなければ取り込む（版で判断） */}
                 <LessonDebriefSection

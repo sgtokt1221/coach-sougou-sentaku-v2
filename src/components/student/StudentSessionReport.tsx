@@ -152,6 +152,33 @@ export function StudentSessionReport({
           </div>
         )}
 
+        {(report.boardWork?.length ?? 0) > 0 && (
+          <section className="space-y-2">
+            <p className="text-sm font-semibold">授業で書いたもの</p>
+            {report.boardWork!.map((w, i) => (
+              <details key={i} className="rounded-xl bg-slate-50 p-3">
+                <summary className="cursor-pointer text-sm">
+                  <span className="text-muted-foreground mr-2 text-xs">{w.label}</span>
+                  {w.prompt.split("\n")[0]}
+                </summary>
+                <p className="mt-2 rounded-lg bg-white p-2.5 text-sm leading-relaxed whitespace-pre-wrap">
+                  {w.text}
+                </p>
+                {w.comments.length > 0 && (
+                  <ul className="mt-2 space-y-1.5">
+                    {w.comments.map((c, j) => (
+                      <li key={j} className="rounded-lg bg-amber-50 p-2.5 text-sm">
+                        <span className="text-muted-foreground block text-xs">「{c.quote}」</span>
+                        {c.body}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </details>
+            ))}
+          </section>
+        )}
+
         {report.todos.length > 0 && (
           <section className="rounded-xl bg-sky-50 p-3">
             <p className="mb-2 text-sm font-semibold">次の授業までにやること</p>

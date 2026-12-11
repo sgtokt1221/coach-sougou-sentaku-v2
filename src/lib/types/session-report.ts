@@ -29,4 +29,11 @@ export interface SharedSessionReport {
   improvements: string[];
   /** 次の授業までにやること（生徒の分だけ）。id は文から作るので、送り直してもチェックが残る */
   todos: { id: string; task: string; deadline?: string }[];
+  /** 授業の板で書いたもの（答案と先生のコメント）。板を使わなかった回・旧い写しには無い */
+  boardWork?: {
+    label: string;
+    prompt: string;
+    text: string;
+    comments: { quote: string; body: string }[];
+  }[];
 }

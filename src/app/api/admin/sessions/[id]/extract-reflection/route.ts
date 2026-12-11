@@ -7,6 +7,8 @@ import { extractJsonObject } from "@/lib/ai/extract-json";
 import type { Session, LessonDebrief, SessionSummary } from "@/lib/types/session";
 import { generateSessionSummary } from "@/lib/ai/generate-session-summary";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
+import { formatBoardDigest } from "@/lib/sessions/board-digest";
+import { loadBoardDigest } from "@/lib/sessions/board-digest-store";
 
 // 振り返りと報告書の2つを AI で作る
 export const maxDuration = 120;
@@ -56,7 +58,10 @@ export async function POST(
     session.lessonTranscript?.fullText?.trim() ||
     session.debrief?.notes?.trim() ||
     "";
-  if (!transcript) {
+  // 録音しなかった回も、授業の板を使っていれば板から下書きする
+  const digest = await loadBoardDigest(adminDb, id);
+  const board = digest.length ? formatBoardDigest(digest) : "";
+  if (!transcript && !board) {
     return NextResponse.json(
       { error: "文字起こし (授業記録) がありません" },
       { status: 400 },
@@ -67,6 +72,7 @@ export async function POST(
     studentName: session.studentName || "生徒",
     lessonGoal: session.prepPlan?.goal,
     transcript,
+    ...(board ? { board } : {}),
   });
 
   const keepTeacherSummary = session.summary?.source === "teacher";
@@ -74,6 +80,7 @@ export async function POST(
     ? Promise.resolve(null)
     : generateSessionSummary({
         transcript: session.lessonTranscript?.fullText,
+        board,
         notes: session.notes,
         type: session.type,
       }).catch((err) => {

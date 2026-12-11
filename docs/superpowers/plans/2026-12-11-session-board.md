@@ -35,7 +35,7 @@
 5. 同時編集・書類の項目 — 小論文の同時編集を 2026-12-11 実装（段階4より先。ユーザー「Google ドキュメントみたいにお互いのが見える」）。書類の項目も 2026-12-11 実装（一緒に直す: 正本は documents.content、writeDocumentContent が boardLink を見て写しも書く。boardLink は出している間だけ・3時間で失効。白紙から書き直す: essayDrafts kind documentRewrite、講師の「書類に反映」で置き換え。どちらも前の本文を版 before-session に残す）
 6. AI コーチ（授業中）・止める・ヒント — 2026-12-11 実装（POST .../board/items/[itemId]/coach。正本 essayCoachThreads/sb_{sid}_{itemId}（sessionId・mode lesson）、写し boardCoach/{itemId}。プロンプトは board-coach.ts（問い返し・短く・見本の全文なし。ふつうのコーチのプロンプトは使わない）。止める印は board/state の coachPausedAt（3時間で切れる）。進行中の回で止めている間は /api/essay/coach と section-coach（生徒だけ）も 403。先生へのヒントは押したときだけ作り teacherOnly/board に置く。授業の会話は GET /api/essay/coach?topic= から外す）
 7. 添削に出す・紙の答案を撮る — 作らない（2026-12-11 ユーザー「いらん」。類題は短い問題ばかりで正式な添削に載せる必要がない。紙の答案も不要）
-8. 判定・報告・まとめ
+8. 判定・報告・まとめ — 2026-12-11 実装（板のまとめ board-digest.ts（題・本文4,000字まで・講師コメント・コーチへの質問。ヒント・類題の解答例・弱点は入れない）を判定・報告書・振り返り・指導のまとめの案に渡す。板が無い回は今までと同じ指示文。録音が無くても台本と板があれば判定でき、書いた文から写した言葉は quoteSource: written で確かめる。小論文の本文は経験・志望を聞く問いの根拠にしない。生徒への報告に boardWork（書いた答案と講師のコメント、2,000字・10問まで）。計画の boardItems[]（問題ごとの判定）は作らず、台本の問いの判定に板を足す形にした）
 9. オンラインの回・スマホの仕上げ（板は CallRoom の兄弟に置く。通話が切れても板を消さない）
 
 ## 決定（2026-12-11 ユーザー「いいよ」）

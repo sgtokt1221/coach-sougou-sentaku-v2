@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Session, SessionSummary } from "@/lib/types/session";
 import type { ReportVerdict, SharedSessionReport } from "@/lib/types/session-report";
 import { effectiveJudgment, type SessionJudgment } from "@/lib/types/session-judgment";
+import { boardWorkForReport, type BoardDigestItem } from "@/lib/sessions/board-digest";
 
 /** 次の授業までにやることの ID（文が同じなら同じ ID。送り直してもチェックが残る） */
 export function todoId(task: string): string {
@@ -21,7 +22,8 @@ const clip = (s: unknown, n: number) => (typeof s === "string" ? s.trim().slice(
 export function buildSharedReport(
   summary: SessionSummary | undefined,
   judgment: SessionJudgment | null,
-  now = new Date().toISOString()
+  now = new Date().toISOString(),
+  board: BoardDigestItem[] = []
 ): SharedSessionReport {
   const view = judgment ? effectiveJudgment(judgment) : null;
   const goal =
@@ -63,6 +65,7 @@ export function buildSharedReport(
       ? []
       : (summary?.improvements ?? []).map((s) => clip(s, 300)).filter(Boolean),
     todos,
+    boardWork: boardWorkForReport(board),
   };
 }
 

@@ -70,13 +70,19 @@ function Mark({ v, size = "md" }: { v: JudgmentVerdict; size?: "md" | "lg" }) {
 export function SessionJudgmentCard({
   sessionId,
   canJudge,
+  hasPlan,
 }: {
   sessionId: string;
   /** 台本と文字起こしがそろっているか */
   canJudge: boolean;
+  /** 台本がある（録音が無くても、板を使っていれば判定できる） */
+  hasPlan: boolean;
 }) {
   const key = sessionJudgmentKey(sessionId);
-  const { data, error, isLoading, mutate } = useAuthSWR<{ judgment: SessionJudgment }>(key);
+  const { data, error, isLoading, mutate } = useAuthSWR<{
+    judgment: SessionJudgment;
+    hasBoard?: boolean;
+  }>(key);
   const [creating, setCreating] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -85,7 +91,7 @@ export function SessionJudgmentCard({
     setFailed(null);
     try {
       const judgment = await requestSessionJudgment(sessionId);
-      await mutate({ judgment }, { revalidate: false });
+      await mutate((prev) => ({ ...prev, judgment }), { revalidate: false });
     } catch (err) {
       setFailed(err instanceof Error ? err.message : "判定できませんでした");
     } finally {
@@ -129,7 +135,10 @@ export function SessionJudgmentCard({
               判定しています
             </p>
           ) : (
-            <Button onClick={() => void create()} disabled={!canJudge}>
+            <Button
+              onClick={() => void create()}
+              disabled={!(canJudge || (hasPlan && data.hasBoard))}
+            >
               <Sparkles className="size-4" />
               判定する
             </Button>
@@ -212,6 +221,11 @@ export function SessionJudgmentCard({
                       {q.studentQuote && (
                         <p className="text-sm">
                           「{q.studentQuote}」
+                          {q.quoteSource === "written" && (
+                            <span className="bg-muted text-muted-foreground ml-1 rounded px-1.5 py-0.5 text-xs">
+                              板に書いた文
+                            </span>
+                          )}
                           {!q.quoteVerified && (
                             <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-700">
                               文字起こしに見当たらない

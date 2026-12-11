@@ -359,13 +359,17 @@ export function SessionLifecycleBar({
       };
       next = { ...next, lessonTranscript: trData.lessonTranscript };
       onSessionUpdate(next);
-      if (trData.lessonTranscript?.fullText?.trim()) {
-        setPostFlow("analyzing");
-        const ex = await authFetch(
-          `/api/admin/sessions/${sessionId}/extract-reflection`,
-          { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
-        );
-        if (!ex.ok) throw new Error("振り返りの下書きに失敗しました");
+      // 文字起こしが空でも、授業の板を使っていれば板から下書きする（どちらも無ければサーバーが 400 で断る）
+      const hasTranscript = !!trData.lessonTranscript?.fullText?.trim();
+      setPostFlow("analyzing");
+      const ex = await authFetch(
+        `/api/admin/sessions/${sessionId}/extract-reflection`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+      );
+      if (!ex.ok && (hasTranscript || ex.status !== 400)) {
+        throw new Error("振り返りの下書きに失敗しました");
+      }
+      if (ex.ok) {
         const exData = (await ex.json()) as {
           debrief: Session["debrief"];
           summary?: Session["summary"] | null;

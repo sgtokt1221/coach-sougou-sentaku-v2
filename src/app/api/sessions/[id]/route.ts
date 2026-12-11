@@ -8,6 +8,7 @@ import { sanitizeForStudent } from "@/lib/api/session-sanitize";
 import type { SessionSummary, SessionVersionedField } from "@/lib/types/session";
 import { loadJudgment } from "@/lib/sessions/judgment-store";
 import { buildSharedReport } from "@/lib/sessions/shared-report";
+import { loadBoardDigest } from "@/lib/sessions/board-digest-store";
 
 export async function GET(
   request: NextRequest,
@@ -133,11 +134,15 @@ export async function PATCH(
       const toShare = updates.summary ?? prevData.summary;
       if (toShare) updatePayload.sharedSummary = toShare;
       // 生徒に届く報告（判定つき）も同じときに写す。判定は講師の直しを重ねたもの
-      const judgment = await loadJudgment(adminDb, snap.id).catch(() => null);
+      const [judgment, board] = await Promise.all([
+        loadJudgment(adminDb, snap.id).catch(() => null),
+        loadBoardDigest(adminDb, snap.id),
+      ]);
       updatePayload.sharedReport = buildSharedReport(
         (toShare as SessionSummary | undefined) ?? undefined,
         judgment,
-        nowIso
+        nowIso,
+        board
       );
     }
 

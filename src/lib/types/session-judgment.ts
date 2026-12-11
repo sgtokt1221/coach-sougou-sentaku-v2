@@ -43,8 +43,10 @@ export interface JudgmentItemAi {
   verdict: JudgmentVerdict;
   /** 生徒の発言（文字起こしから写したもの） */
   studentQuote: string;
-  /** 生徒の発言が文字起こしに本当にあるか */
+  /** 生徒の発言が文字起こし（または板に書いた本文）に本当にあるか */
   quoteVerified: boolean;
+  /** "written": 授業の板に書いた本文から写した言葉。無ければ話した言葉 */
+  quoteSource?: "written";
   /** 講師向けの理由 */
   reason: string;
   /** 生徒へのひとこと（次にどうすればよいか） */
