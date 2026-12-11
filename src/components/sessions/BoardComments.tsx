@@ -290,7 +290,7 @@ export function BoardCommentComposer({
         onChange={(e) => setBody(e.target.value)}
         rows={2}
         autoFocus
-        className="bg-background w-full resize-y rounded-md border px-3 py-2 text-sm"
+        className="bg-background w-full resize-y rounded-md border px-3 py-2 text-base sm:text-sm"
       />
       <div className="flex items-center gap-2">
         <Button

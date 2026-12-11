@@ -138,7 +138,7 @@ export function StudentBoardCoach({
             }}
             rows={2}
             placeholder="AI コーチに聞く"
-            className="bg-background min-w-0 flex-1 resize-y rounded-md border px-3 py-2 text-sm"
+            className="bg-background min-w-0 flex-1 resize-y rounded-md border px-3 py-2 text-base sm:text-sm"
           />
           <Button
             size="sm"

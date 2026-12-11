@@ -7,6 +7,10 @@ import { authFetch } from "@/lib/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import type { CallView } from "@/lib/types/call";
 import { LogoLoader } from "@/components/shared/StartupLoader";
+import { StudentBoardCard } from "@/components/student/StudentBoardCard";
+import { useSessionBoard } from "@/lib/hooks/useSessionBoard";
+import { activeBoardItem } from "@/lib/sessions/board";
+import { cn } from "@/lib/utils";
 
 /**
  * 通話ページ。役割を問わず同じ URL を開く。
@@ -23,6 +27,13 @@ export default function CallPage({
   const { user, loading: authLoading } = useAuth();
   const [call, setCall] = useState<CallView | null>(null);
   const [error, setError] = useState<string>("");
+  const isStudentViewer = !!call?.participants.some(
+    (p) => p.uid === user?.uid && p.role === "student"
+  );
+  // 生徒には、先生が授業の板に出した問題を通話の横に出す（先生は授業のページで出す）
+  const board = useSessionBoard(
+    isStudentViewer ? (call?.sessionId ?? null) : null
+  );
 
   useEffect(() => {
     if (authLoading || !user) return;
@@ -64,14 +75,35 @@ export default function CallPage({
     (p) => p.uid === user?.uid && p.role === "student"
   );
 
+  const showBoard =
+    isStudent && !!call.sessionId && activeBoardItem(board) !== null;
+
+  // 板は通話の兄弟に置く（通話が切れても、書いている答案は消えない）。
+  // 広い画面では右、スマホでは映像の下
   return (
-    <div className="relative h-dvh bg-black">
-      <CallRoom call={call} isHost={isHost} viewerUid={user?.uid} />
-      {call.sessionId && (isHost || isStudent) && (
-        <CallLessonRecorder
-          sessionId={call.sessionId}
-          role={isHost ? "teacher" : "student"}
-        />
+    <div className="flex h-dvh flex-col bg-black lg:flex-row">
+      <div
+        className={cn(
+          "relative min-h-0",
+          showBoard
+            ? // スマホでは LiveKit が「Start Audio」を画面の真ん中に固定で出し、板の答案に重なる。
+              // 映像の枠の真ん中に出す。操作バーは折り返さず1行のまま横に送る
+              "h-[38dvh] shrink-0 overflow-hidden lg:h-auto lg:flex-1 max-lg:[&_.lk-control-bar]:flex-nowrap max-lg:[&_.lk-control-bar]:justify-start max-lg:[&_.lk-control-bar]:overflow-x-auto max-lg:[&_.lk-start-audio-button]:!absolute"
+            : "flex-1"
+        )}
+      >
+        <CallRoom call={call} isHost={isHost} viewerUid={user?.uid} />
+        {call.sessionId && (isHost || isStudent) && (
+          <CallLessonRecorder
+            sessionId={call.sessionId}
+            role={isHost ? "teacher" : "student"}
+          />
+        )}
+      </div>
+      {showBoard && call.sessionId && (
+        <aside className="bg-background min-h-0 flex-1 overflow-y-auto p-3 lg:w-[32rem] lg:flex-none">
+          <StudentBoardCard sessionId={call.sessionId} />
+        </aside>
       )}
     </div>
   );
