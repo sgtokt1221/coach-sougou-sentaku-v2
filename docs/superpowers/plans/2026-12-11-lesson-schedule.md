@@ -25,8 +25,8 @@
 
 ## 段階（どれも単独で出せる。各段エミュレータで確かめて push）
 
-- 段0 シード（コーチプランの生徒3人、同じ塾の講師・管理者2、別の塾の職員、今週の回いくつか）と時刻計算の土台 `src/lib/sessions/schedule.ts`（重なり判定・JSTの日時の組み立て）。
-- 段1 API を固める: POST/PATCH で「同じ塾の職員が担当する生徒」に権限を揃える、teacherId を `isSameOrgStaff` で検査し名前をサーバーで引き直す、duration/format/scheduledAt を検査、`clientRequestId` で二重作成を防ぐ、push を try の外へ。format の変更は scheduled のときだけ。`/api/admin/teachers/all?withAdmins=1`。
+- 段0（済 b985890） シード（コーチプランの生徒3人、同じ塾の講師・管理者2、別の塾の職員、今週の回いくつか）と時刻計算の土台 `src/lib/sessions/schedule.ts`（重なり判定・JSTの日時の組み立て）。
+- 段1（済 9ca8adc） API を固める: 講師は生徒の塾と比べる（本部も）。 POST/PATCH で「同じ塾の職員が担当する生徒」に権限を揃える、teacherId を `isSameOrgStaff` で検査し名前をサーバーで引き直す、duration/format/scheduledAt を検査、`clientRequestId` で二重作成を防ぐ、push を try の外へ。format の変更は scheduled のときだけ。`/api/admin/teachers/all?withAdmins=1`。
 - 段2 「授業を入れる」（1回だけ）: `LessonCreateSheet`。下書きは `usePersistentDraft`。重なりは読み込みずみの回から画面で判定。失敗トーストに「もう一度」（同じ `clientRequestId`）。スマホの今日10:00固定と注記を消す。
 - 段3 週の表と「予定を直す」: 右の列を外して全幅、カードに講師・対面/オンライン・台本あり/準備まだ/講師を決める、2色。直すは変えた項目だけ PATCH（自動保存）。日時の変更・削除で生徒へ push（決めたこと8）。ドラッグの失敗をトーストに。
 - 段4 Google カレンダー: 時刻を `parseScheduledAt` に、`calendarOwnerUid` を回に書く、日時・長さ・削除で予定を直す/消す。失敗しても授業の保存は通す。本番のテスト用アカウントで1回確かめる（エミュレータでは OAuth が無い）。最後に `/admin/sessions/new` を消す。
