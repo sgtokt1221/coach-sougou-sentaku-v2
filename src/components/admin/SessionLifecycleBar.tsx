@@ -38,6 +38,8 @@ interface Props {
    * （両方で録れると二重に録音される）。取り込みと完了表示はどちらでも出す。
    */
   allowStart?: boolean;
+  /** 授業の画面の上の帯に置く。カードで囲まず、状態の札（完了・欠席）は帯の側が出す */
+  bare?: boolean;
 }
 
 type PostFlowStep =
@@ -123,6 +125,7 @@ export function SessionLifecycleBar({
   session,
   onSessionUpdate,
   allowStart = true,
+  bare = false,
 }: Props) {
   const { mutate: swrMutate } = useSWRConfig();
   const recorder = useSessionRecorder({
@@ -490,12 +493,14 @@ export function SessionLifecycleBar({
   };
 
   const renderScheduled = () => (
-    <div className="flex flex-col gap-3">
+    <div className={bare ? "flex flex-col items-end gap-2" : "flex flex-col gap-3"}>
       {allowStart && renderMicBar()}
       <div className="flex items-center justify-between gap-3">
-        <div className="text-sm text-muted-foreground">
-          {allowStart && "準備ができたら授業を開始してください"}
-        </div>
+        {!bare && (
+          <div className="text-sm text-muted-foreground">
+            {allowStart && "準備ができたら授業を開始してください"}
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <input
             ref={fileInputRef}
@@ -615,13 +620,15 @@ export function SessionLifecycleBar({
   const renderCompleted = () => (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <Badge
-          variant="outline"
-          className="gap-1 border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
-        >
-          <CheckCircle2 className="size-3" />
-          授業完了
-        </Badge>
+        {!bare && (
+          <Badge
+            variant="outline"
+            className="gap-1 border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
+          >
+            <CheckCircle2 className="size-3" />
+            授業完了
+          </Badge>
+        )}
         {session.endedAt && (
           <span className="text-xs text-muted-foreground">
             {new Date(session.endedAt).toLocaleString("ja-JP")}
@@ -660,9 +667,8 @@ export function SessionLifecycleBar({
     </Badge>
   );
 
-  return (
-    <Card>
-      <CardContent className="p-4">
+  const body = (
+    <>
         {postFlow !== "idle" && postFlow !== "completed" && renderPostFlow()}
         {postFlow === "error" && (
           <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">
@@ -725,10 +731,16 @@ export function SessionLifecycleBar({
                 session.status === "ended") &&
               renderScheduled()}
             {session.status === "completed" && renderCompleted()}
-            {session.status === "cancelled" && renderCancelled()}
+            {session.status === "cancelled" && !bare && renderCancelled()}
           </>
         )}
-      </CardContent>
+    </>
+  );
+
+  if (bare) return <div className="flex flex-col items-end gap-2">{body}</div>;
+  return (
+    <Card>
+      <CardContent className="p-4">{body}</CardContent>
     </Card>
   );
 }

@@ -17,7 +17,23 @@ import {
   BarChart3,
   FileText,
   Loader2,
+  ArrowLeft,
+  MoreHorizontal,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { splitScheduledAt } from "@/lib/sessions/schedule";
+import { lessonTimeRange, useRooms } from "@/components/admin/lesson-ui";
 import Link from "next/link";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { authFetch } from "@/lib/api/client";
@@ -93,6 +109,13 @@ const STAGES: { value: Stage; label: string }[] = [
   { value: "class", label: "授業" },
   { value: "review", label: "振り返り" },
 ];
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+/** "12/12(土)" */
+function shortDayLabel(date: string): string {
+  const w = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}(${WEEKDAYS[w]})`;
+}
+
 function stageForStatus(status?: SessionStatus): Stage {
   if (status === "in_progress") return "class";
   if (status === "completed") return "review";
@@ -111,6 +134,7 @@ export default function AdminSessionDetailPage() {
   const [saving, setSaving] = useState(false);
   const [patchError, setPatchError] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const rooms = useRooms();
 
   const [student, setStudent] = useState<StudentDetail | null>(null);
   const [studentLoading, setStudentLoading] = useState(false);
@@ -460,18 +484,18 @@ export default function AdminSessionDetailPage() {
             </Button>
           )}
           {(isResearchSession || session.type === "group_review") && (
-          <Button
-            size="sm"
-            variant={session.sharedWithStudent ? "secondary" : "outline"}
-            onClick={() =>
-              patchSession({ sharedWithStudent: !session.sharedWithStudent })
-            }
-            // 共有中の取り消しはいつでもできる
-            disabled={saving || (!session.sharedWithStudent && !hasSummary)}
-          >
-            <Share2 className="mr-1 size-4" />
-            {session.sharedWithStudent ? "報告書を共有中" : "報告書を共有"}
-          </Button>
+            <Button
+              size="sm"
+              variant={session.sharedWithStudent ? "secondary" : "outline"}
+              onClick={() =>
+                patchSession({ sharedWithStudent: !session.sharedWithStudent })
+              }
+              // 共有中の取り消しはいつでもできる
+              disabled={saving || (!session.sharedWithStudent && !hasSummary)}
+            >
+              <Share2 className="mr-1 size-4" />
+              {session.sharedWithStudent ? "報告書を共有中" : "報告書を共有"}
+            </Button>
           )}
           {session.type !== "group_review" && (
             <Button
@@ -498,31 +522,275 @@ export default function AdminSessionDetailPage() {
     />
   );
 
-  return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
-      <PageHeader title="セッション詳細" backAction={() => router.back()} />
+  // 1 対 1: 上の帯（生徒・日時・始める・段階のタブ）＋授業の中身＋右に生徒情報
+  if (!isResearchSession && session.type !== "group_review") {
+    const date = splitScheduledAt(session.scheduledAt)?.date;
+    const roomName =
+      !isOnline && session.roomId
+        ? rooms.find((r) => r.id === session.roomId)?.name
+        : undefined;
+    return (
+      <Tabs
+        className="block"
+        value={stage}
+        onValueChange={(v) =>
+          setStageChoice({ status: session.status, stage: v as Stage })
+        }
+      >
+        <header className="bg-background border-b lg:sticky lg:top-0 lg:z-20">
+          <div className="mx-auto max-w-[1360px] px-4 pt-4 lg:px-8">
+            <div className="flex flex-wrap items-start gap-3">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11 shrink-0"
+                aria-label="戻る"
+                onClick={() => router.back()}
+              >
+                <ArrowLeft className="size-5" />
+              </Button>
+              <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
+                <h1 className="truncate text-2xl leading-tight font-bold">
+                  <Link
+                    href={`/admin/students/${session.studentId}`}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {session.studentName}
+                  </Link>
+                </h1>
+                <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                  {date && (
+                    <span>
+                      {shortDayLabel(date)} {lessonTimeRange(session)}
+                    </span>
+                  )}
+                  <span>・{SESSION_KIND_LABELS[currentKind]}</span>
+                  <span>・{isOnline ? "オンライン" : "対面"}</span>
+                  {roomName && <span>・{roomName}</span>}
+                  {session.teacherName && <span>・{session.teacherName}</span>}
+                  <Badge variant={STATUS_VARIANT[session.status]}>
+                    {SESSION_STATUS_LABELS[session.status]}
+                  </Badge>
+                  {session.status === "cancelled" &&
+                    session.absenceReportedBy === "student" && (
+                      <span className="text-rose-600">生徒から連絡</span>
+                    )}
+                </div>
+              </div>
+              {/* スマホは「…」を名前の行に残し、始めるボタンを次の行へ回す */}
+              <div className="order-last flex w-full flex-wrap items-start justify-end gap-2 sm:order-none sm:ml-auto sm:w-auto">
+                {/* オンラインの回はアプリ内で通話して録る */}
+                {isOnline &&
+                  session.studentId &&
+                  session.status !== "cancelled" && (
+                    <StartCallButton
+                      participantUids={[session.studentId]}
+                      sessionId={session.id}
+                      label="通話を始める"
+                      newTab
+                    />
+                  )}
+                <SessionLifecycleBar
+                  sessionId={id}
+                  session={session}
+                  onSessionUpdate={(s) => setSession(s)}
+                  allowStart={!isOnline}
+                  bare
+                />
+              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="size-10"
+                      aria-label="その他の操作"
+                    />
+                  }
+                >
+                  <MoreHorizontal className="size-5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      種類を変える
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      <DropdownMenuRadioGroup
+                        value={currentKind}
+                        onValueChange={(v) => {
+                          const { type, isResearch } = kindToTypeResearch(
+                            v as SessionKind
+                          );
+                          void patchSession({ type, isResearch });
+                        }}
+                      >
+                        {kindOptions.map((k) => (
+                          <DropdownMenuRadioItem
+                            key={k}
+                            value={k}
+                            disabled={saving}
+                          >
+                            {SESSION_KIND_LABELS[k]}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                  <DropdownMenuItem onClick={() => setReportOpen(true)}>
+                    <BarChart3 className="size-4" />
+                    成長レポート
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  {session.status === "scheduled" && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={saving}
+                      onClick={() => void patchSession({ status: "cancelled" })}
+                    >
+                      <XCircle className="size-4" />
+                      欠席にする
+                    </DropdownMenuItem>
+                  )}
+                  {session.status === "cancelled" && (
+                    <DropdownMenuItem
+                      disabled={saving}
+                      onClick={() =>
+                        void patchSession({
+                          status: "scheduled",
+                          absenceReportedBy: null,
+                          absenceReportedAt: null,
+                        } as unknown as Partial<Session>)
+                      }
+                    >
+                      <Check className="size-4" />
+                      出席に戻す
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            {patchError && (
+              <p className="mt-2 text-sm text-rose-600">{patchError}</p>
+            )}
+            <TabsList className="mt-3 flex h-auto w-full justify-start gap-2 overflow-x-auto bg-transparent p-0 pb-3">
+              {STAGES.map((s) => (
+                <TabsTrigger
+                  key={s.value}
+                  value={s.value}
+                  className="bg-muted h-11 max-w-36 min-w-28 flex-1 rounded-lg text-sm data-active:bg-slate-900 data-active:font-bold data-active:text-white dark:data-active:bg-slate-100 dark:data-active:text-slate-900"
+                >
+                  {s.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+        </header>
 
-      {isResearchSession ? (
-        /* 探究授業: 専用レイアウト（基本情報＋講師録音・AI講評＋所見＋メモ） */
-        <div className="space-y-6">
-          {basicInfoCard}
-          <AdminResearchSession
-            sessionId={id}
-            studentId={session.studentId}
-            studentName={session.studentName}
-            initialComment={session.researchTeacherComment}
-            onSaveComment={(c) => patchSession({ researchTeacherComment: c })}
-            savingComment={saving}
-          />
-          {memoCard}
-        </div>
-      ) : session.type !== "group_review" ? (
-        /* 1 対 1: 2 カラム (左=参照 / 右=入力系) */
-        <div className="grid items-start gap-6 lg:grid-cols-2">
-          {/* 左: 参照 (基本情報+操作 → 生徒情報) */}
-          {/* min-w-0: グリッド子の min-width:auto を打ち消し、内部の Recharts/長文が右へはみ出すのを防ぐ */}
-          <div className="min-w-0 space-y-6">
-            {basicInfoCard}
+        {/* isolate: 中の札・つまみの z-index を貼り付けた帯より上に出さない */}
+        <div className="isolate mx-auto grid max-w-[1360px] items-start gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:px-8">
+          {/* min-w-0: グリッド子が中の長文・図で膨らむのを防ぐ */}
+          <div className="min-w-0">
+            <LazyKeepTabsContent
+              value="prep"
+              visited={visitedStages.has("prep")}
+              className="space-y-6 pt-2"
+            >
+              {session.studentId && (
+                <SessionWeaknessPanel studentId={session.studentId} />
+              )}
+              {session.studentId && (
+                <CoachingSummaryCard studentId={session.studentId} />
+              )}
+              <PreviousSessionDebriefCard sessionId={id} />
+              <LessonPrepSection
+                sessionId={id}
+                plan={session.prepPlan}
+                version={session.fieldVersions?.prepPlan}
+                onGenerated={({ prepPlan, practiceQuestions, updatedAt }) =>
+                  setSession((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          prepPlan,
+                          practiceQuestions,
+                          fieldVersions: {
+                            ...prev.fieldVersions,
+                            ...(updatedAt
+                              ? {
+                                  prepPlan: updatedAt,
+                                  practiceQuestions: updatedAt,
+                                }
+                              : {}),
+                          },
+                        }
+                      : prev
+                  )
+                }
+              />
+              {session.studentId && (
+                <SessionPracticeQuestionsCard
+                  sessionId={id}
+                  studentId={session.studentId}
+                  questions={session.practiceQuestions ?? []}
+                  version={session.fieldVersions?.practiceQuestions}
+                />
+              )}
+            </LazyKeepTabsContent>
+            <LazyKeepTabsContent
+              value="class"
+              visited={visitedStages.has("class")}
+              className="space-y-6 pt-2"
+            >
+              <SessionClassScript plan={session.prepPlan} />
+              {session.studentId && (
+                <SessionWeaknessPanel studentId={session.studentId} compact />
+              )}
+              {session.studentId && !session.isResearch && (
+                <SessionBoardPanel sessionId={id} active={stage === "class"} />
+              )}
+              {memoCard}
+            </LazyKeepTabsContent>
+            <LazyKeepTabsContent
+              value="review"
+              visited={visitedStages.has("review")}
+              className="space-y-6 pt-2"
+            >
+              <SessionJudgmentCard
+                sessionId={id}
+                canJudge={
+                  !!session.prepPlan &&
+                  (session.lessonTranscript?.segments?.length ?? 0) > 0
+                }
+                hasPlan={!!session.prepPlan}
+              />
+              {/* AI の下書きが届いたら、打っている途中でなければ取り込む（版で判断） */}
+              <LessonDebriefSection
+                sessionId={id}
+                debrief={session.debrief}
+                version={session.fieldVersions?.debrief}
+                existingWeaknessAreas={[]}
+              />
+              <ManualSummaryCard
+                sessionId={id}
+                summary={session.summary}
+                version={session.fieldVersions?.summary}
+                sharedWithStudent={session.sharedWithStudent}
+                sharedSummary={session.sharedSummary}
+                reportSharedAt={session.sharedReport?.sharedAt}
+                onShare={(share) => patchSession({ sharedWithStudent: share })}
+              />
+              {session.studentId && (
+                <CoachingProposalCard
+                  studentId={session.studentId}
+                  sessionId={id}
+                />
+              )}
+              <SessionTranscriptCard transcript={session.lessonTranscript} />
+            </LazyKeepTabsContent>
+          </div>
+          <aside className="min-w-0 space-y-6">
             {studentLoading ? (
               <Card>
                 <CardHeader>
@@ -558,126 +826,38 @@ export default function AdminSessionDetailPage() {
                 detail={student}
               />
             )}
-          </div>
-          {/* 右: 授業の段階ごとのタブ（準備 → 授業 → 振り返り） */}
-          {/* min-w-0: 同上。グリッド子が内部コンテンツで膨らむのを防ぐ */}
-          <div className="min-w-0 space-y-4">
-            <SessionLifecycleBar
-              sessionId={id}
-              session={session}
-              onSessionUpdate={(s) => setSession(s)}
-              // オンラインの回は通話画面で録音する
-              allowStart={!isOnline}
-            />
-            <Tabs
-              className="flex-col"
-              value={stage}
-              onValueChange={(v) => setStageChoice({ status: session.status, stage: v as Stage })}
-            >
-              <TabsList className="grid h-11 w-full grid-cols-3 gap-1 bg-transparent p-0">
-                {STAGES.map((s) => (
-                  <TabsTrigger
-                    key={s.value}
-                    value={s.value}
-                    className="bg-muted h-full rounded-md text-sm data-active:bg-slate-900 data-active:text-white dark:data-active:bg-slate-100 dark:data-active:text-slate-900"
-                  >
-                    {s.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              <LazyKeepTabsContent
-                value="prep"
-                visited={visitedStages.has("prep")}
-                className="space-y-6 pt-2"
-              >
-                {session.studentId && (
-                  <SessionWeaknessPanel studentId={session.studentId} />
-                )}
-                {session.studentId && (
-                  <CoachingSummaryCard studentId={session.studentId} />
-                )}
-                <PreviousSessionDebriefCard sessionId={id} />
-                <LessonPrepSection
-                  sessionId={id}
-                  plan={session.prepPlan}
-                  version={session.fieldVersions?.prepPlan}
-                  onGenerated={({ prepPlan, practiceQuestions, updatedAt }) =>
-                    setSession((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            prepPlan,
-                            practiceQuestions,
-                            fieldVersions: {
-                              ...prev.fieldVersions,
-                              ...(updatedAt
-                                ? { prepPlan: updatedAt, practiceQuestions: updatedAt }
-                                : {}),
-                            },
-                          }
-                        : prev
-                    )
-                  }
-                />
-                {session.studentId && (
-                  <SessionPracticeQuestionsCard
-                    sessionId={id}
-                    studentId={session.studentId}
-                    questions={session.practiceQuestions ?? []}
-                    version={session.fieldVersions?.practiceQuestions}
-                  />
-                )}
-              </LazyKeepTabsContent>
-              <LazyKeepTabsContent
-                value="class"
-                visited={visitedStages.has("class")}
-                className="space-y-6 pt-2"
-              >
-                <SessionClassScript plan={session.prepPlan} />
-                {session.studentId && (
-                  <SessionWeaknessPanel studentId={session.studentId} compact />
-                )}
-                {session.studentId && !session.isResearch && (
-                  <SessionBoardPanel sessionId={id} active={stage === "class"} />
-                )}
-                {memoCard}
-              </LazyKeepTabsContent>
-              <LazyKeepTabsContent
-                value="review"
-                visited={visitedStages.has("review")}
-                className="space-y-6 pt-2"
-              >
-                <SessionJudgmentCard
-                  sessionId={id}
-                  canJudge={
-                    !!session.prepPlan &&
-                    (session.lessonTranscript?.segments?.length ?? 0) > 0
-                  }
-                  hasPlan={!!session.prepPlan}
-                />
-                {/* AI の下書きが届いたら、打っている途中でなければ取り込む（版で判断） */}
-                <LessonDebriefSection
-                  sessionId={id}
-                  debrief={session.debrief}
-                  version={session.fieldVersions?.debrief}
-                  existingWeaknessAreas={[]}
-                />
-                <ManualSummaryCard
-                  sessionId={id}
-                  summary={session.summary}
-                  version={session.fieldVersions?.summary}
-                  sharedWithStudent={session.sharedWithStudent}
-                  sharedSummary={session.sharedSummary}
-                  reportSharedAt={session.sharedReport?.sharedAt}
-                  onShare={(share) => patchSession({ sharedWithStudent: share })}
-                />
-                {session.studentId && (
-                  <CoachingProposalCard studentId={session.studentId} sessionId={id} />
-                )}
-                <SessionTranscriptCard transcript={session.lessonTranscript} />
-              </LazyKeepTabsContent>
-            </Tabs>
-          </div>
+          </aside>
+        </div>
+
+        {session.studentId && (
+          <SessionReportDialog
+            studentId={session.studentId}
+            sessionId={id}
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+          />
+        )}
+      </Tabs>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <PageHeader title="セッション詳細" backAction={() => router.back()} />
+
+      {isResearchSession ? (
+        /* 探究授業: 専用レイアウト（基本情報＋講師録音・AI講評＋所見＋メモ） */
+        <div className="space-y-6">
+          {basicInfoCard}
+          <AdminResearchSession
+            sessionId={id}
+            studentId={session.studentId}
+            studentName={session.studentName}
+            initialComment={session.researchTeacherComment}
+            onSaveComment={(c) => patchSession({ researchTeacherComment: c })}
+            savingComment={saving}
+          />
+          {memoCard}
         </div>
       ) : (
         /* グループ添削: 1 カラム */

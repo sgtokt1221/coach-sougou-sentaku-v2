@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { cn } from "@/lib/utils";
 import {
   PolarAngleAxis,
   PolarGrid,
@@ -28,6 +29,8 @@ interface Props {
   essayAxisAvg?: EssayAxisAverages;
   /** 面接の項目別平均（全提出） */
   interviewAxisAvg?: InterviewAxisAverages;
+  /** 細い列に置く（授業の画面の右の生徒情報）。小論文と面接を縦に積む */
+  narrow?: boolean;
 }
 
 type RadarPoint = { subject: string; value: number };
@@ -55,6 +58,7 @@ export function StudentSkillRadar({
   detail,
   essayAxisAvg,
   interviewAxisAvg,
+  narrow = false,
 }: Props) {
   const {
     essays,
@@ -110,19 +114,21 @@ export function StudentSkillRadar({
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.4 }}
-          className="grid grid-cols-1 gap-4 lg:grid-cols-2"
+          className={narrow ? "grid grid-cols-1 gap-4" : "grid grid-cols-1 gap-4 lg:grid-cols-2"}
         >
           <SkillCard
             kind="essay"
             aggregate={essayAggregate}
             maxScore={50}
             radar={essayRadar}
+            narrow={narrow}
           />
           <SkillCard
             kind="interview"
             aggregate={interviewAggregate}
             maxScore={40}
             radar={interviewRadar}
+            narrow={narrow}
           />
         </motion.div>
       </CardContent>
@@ -141,11 +147,13 @@ function SkillCard({
   aggregate,
   maxScore,
   radar,
+  narrow,
 }: {
   kind: "essay" | "interview";
   aggregate: AggregateBreakdown | undefined;
   maxScore: number;
   radar: RadarPoint[] | null;
+  narrow: boolean;
 }) {
   const isEssay = kind === "essay";
   const label = isEssay ? "小論文" : "面接";
@@ -212,7 +220,7 @@ function SkillCard({
 
       {/* レーダーチャート */}
       {radar && radar.some((r) => r.value > 0) && (
-        <div className="mt-3 grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div className={cn("mt-3 grid grid-cols-1 items-center gap-3", !narrow && "sm:grid-cols-[minmax(0,1fr)_auto]")}>
           {/* 軸名（「議論の成熟度」など）が枠で切れないよう、幅に余裕を取り半径を抑える */}
           <div className="mx-auto h-[200px] w-full max-w-[280px]">
             <ResponsiveContainer width="100%" height="100%">

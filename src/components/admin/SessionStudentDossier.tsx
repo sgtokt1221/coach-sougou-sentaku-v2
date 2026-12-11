@@ -108,6 +108,7 @@ export function SessionStudentDossier({
               { id: "memos", label: "メモ", accent: "emerald" },
             ]}
             fullWidth
+            size="sm"
           />
 
           {/* 概要 */}
@@ -182,6 +183,7 @@ export function SessionStudentDossier({
                 detail={detail}
                 essayAxisAvg={essayAxisAvg}
                 interviewAxisAvg={interviewAxisAvg}
+                narrow
               />
 
               <Separator />
