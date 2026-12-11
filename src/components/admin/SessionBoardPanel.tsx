@@ -176,6 +176,7 @@ export function SessionBoardPanel({
                       sessionId={sessionId}
                       item={shown}
                       url={`/api/admin/sessions/${sessionId}/board/items/${shown.id}/text`}
+                      commentsUrl={`/api/admin/sessions/${sessionId}/board/items/${shown.id}/comments`}
                       role="teacher"
                       label="生徒の答案"
                     />

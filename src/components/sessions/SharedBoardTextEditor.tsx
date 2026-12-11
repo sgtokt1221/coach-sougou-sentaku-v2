@@ -9,6 +9,10 @@ import {
 } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { Loader2 } from "lucide-react";
+import {
+  BoardCommentComposer,
+  BoardCommentList,
+} from "@/components/sessions/BoardComments";
 import { Button } from "@/components/ui/button";
 import { DraftSaveIndicator } from "@/components/shared/DraftSaveIndicator";
 import type { AutosaveStatus } from "@/hooks/useAutosave";
@@ -51,6 +55,7 @@ export function SharedBoardTextEditor({
   url,
   role,
   label,
+  commentsUrl,
 }: {
   sessionId: string;
   item: BoardItem;
@@ -58,6 +63,8 @@ export function SharedBoardTextEditor({
   url: string;
   role: BoardTextEditor;
   label: string;
+  /** 答案へのコメントの API（生徒用は読むだけ） */
+  commentsUrl: string;
 }) {
   const [text, setText] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -340,6 +347,14 @@ export function SharedBoardTextEditor({
           {limit ? ` / ${limit}` : ""}字
         </span>
       </div>
+      <BoardCommentList
+        sessionId={sessionId}
+        itemId={item.id}
+        url={commentsUrl}
+        role={role}
+        text={text}
+        areaRef={areaRef}
+      />
       <textarea
         ref={areaRef}
         id={inputId}
@@ -361,6 +376,15 @@ export function SharedBoardTextEditor({
         rows={12}
         className="bg-background w-full resize-y rounded-lg border-2 border-teal-700 px-4 py-3 text-base leading-loose focus:outline-none"
       />
+      {role === "teacher" && (
+        <BoardCommentComposer
+          itemId={item.id}
+          url={commentsUrl}
+          text={text}
+          getRev={() => syncRef.current?.rev ?? 0}
+          areaRef={areaRef}
+        />
+      )}
       {mergedBoth && (
         <p className="text-sm text-amber-800 dark:text-amber-300">
           同じ所を同時に直したので、両方の文を残しました

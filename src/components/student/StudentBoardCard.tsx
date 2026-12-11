@@ -24,6 +24,7 @@ export function StudentBoardCard({ sessionId }: { sessionId: string }) {
           sessionId={sessionId}
           item={item}
           url={`/api/student/sessions/${sessionId}/board/items/${item.id}/text`}
+          commentsUrl={`/api/student/sessions/${sessionId}/board/items/${item.id}/comments`}
           role="student"
           label="あなたの答案"
         />
