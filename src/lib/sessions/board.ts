@@ -108,3 +108,38 @@ export const BOARD_KIND_LABELS: Record<BoardItemKind, string> = {
   essay: "小論文",
   interview: "面接の質問",
 };
+
+/**
+ * 生徒が板の問題に書いている答案の写し（sessions/{id}/boardTexts/{itemId}）。
+ * 正本は users/{uid}/essayDrafts/{boardDraftId}。両方を同じトランザクションで書く。
+ * rev は保存のたびに 1 ずつ増える整数。古い版からの保存は断る（409）。
+ */
+export interface BoardText {
+  text: string;
+  rev: number;
+  /** ISO 文字列。まだ何も書いていなければ空 */
+  updatedAt: string;
+}
+
+/** 答案1件の長さの上限（ふつうの下書きと同じ） */
+export const BOARD_TEXT_MAX = 20000;
+
+/** 板の答案の正本の下書き id。普通の下書きの id（draft_…）と重ならない */
+export const BOARD_DRAFT_PREFIX = "sb_";
+export const boardDraftId = (sessionId: string, itemId: string) =>
+  `${BOARD_DRAFT_PREFIX}${sessionId}_${itemId}`;
+
+export function readBoardText(data: unknown): BoardText {
+  const d = (data ?? {}) as Record<string, unknown>;
+  return {
+    text: typeof d.text === "string" ? d.text : "",
+    rev: typeof d.rev === "number" && Number.isInteger(d.rev) ? d.rev : 0,
+    updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : "",
+  };
+}
+
+/** 問題文の「600字」などから字数の目安を取る。無ければ null */
+export function boardCharLimit(prompt: string): number | null {
+  const m = prompt.match(/(\d{2,5})\s*字/);
+  return m ? Number(m[1]) : null;
+}

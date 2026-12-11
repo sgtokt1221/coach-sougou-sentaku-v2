@@ -9,6 +9,9 @@ import { useAuthSWR } from "@/lib/api/swr";
 import {
   activeBoardItem,
   BOARD_KIND_LABELS,
+  boardCharLimit,
+  type BoardItem,
+  type BoardText,
   type SessionBoardState,
 } from "@/lib/sessions/board";
 
@@ -22,6 +25,39 @@ interface BoardQuestion {
 interface BoardResponse {
   board: SessionBoardState | null;
   questions: BoardQuestion[];
+  texts: Record<string, BoardText>;
+}
+
+/** 生徒が書いているのが届くまでの間隔（生徒側は打ち終わり0.8秒・最長2秒で保存） */
+const TEXT_POLL_MS = 3000;
+
+function timeLabel(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** 生徒の答案（読むだけ） */
+function StudentAnswer({ item, text }: { item: BoardItem; text?: BoardText }) {
+  const limit = boardCharLimit(item.prompt);
+  if (!text?.text) {
+    return <p className="text-muted-foreground text-sm">まだ書いていません</p>;
+  }
+  return (
+    <div className="space-y-1">
+      <div className="text-muted-foreground flex gap-3 text-xs">
+        <span>
+          {text.text.length}
+          {limit ? ` / ${limit}` : ""}字
+        </span>
+        <span>{timeLabel(text.updatedAt)}</span>
+      </div>
+      <p className="bg-background max-h-80 overflow-y-auto rounded-md px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap">
+        {text.text}
+      </p>
+    </div>
+  );
 }
 
 const USAGE_LABELS: Record<BoardQuestion["usage"], string> = {
@@ -38,8 +74,15 @@ export function SessionBoardPanel({
   sessionId: string;
   active: boolean;
 }) {
+  // 授業タブを開いていて小論文を出したことがある間は、生徒の答案を読み直し続ける
   const { data, error, isLoading, mutate } = useAuthSWR<BoardResponse>(
-    `/api/admin/sessions/${sessionId}/board`
+    `/api/admin/sessions/${sessionId}/board`,
+    {
+      refreshInterval: (latest) =>
+        active && latest?.board?.items.some((i) => i.kind === "essay")
+          ? TEXT_POLL_MS
+          : 0,
+    }
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -76,6 +119,11 @@ export function SessionBoardPanel({
   const board = data?.board ?? null;
   const shown = activeBoardItem(board);
   const questions = data?.questions ?? [];
+  const texts = data?.texts ?? {};
+  // 下げた問題に書いた答案もあとから読めるように残す
+  const pastAnswers = (board?.items ?? []).filter(
+    (i) => i.id !== shown?.id && i.kind === "essay" && texts[i.id]?.text
+  );
 
   return (
     <Card>
@@ -107,6 +155,11 @@ export function SessionBoardPanel({
                     表示中・{BOARD_KIND_LABELS[shown.kind]}
                   </div>
                   <p className="mt-1 text-base font-semibold">{shown.prompt}</p>
+                  {shown.kind === "essay" && (
+                    <div className="mt-3">
+                      <StudentAnswer item={shown} text={texts[shown.id]} />
+                    </div>
+                  )}
                 </div>
                 <Button
                   size="sm"
@@ -160,6 +213,21 @@ export function SessionBoardPanel({
                   );
                 })}
               </ul>
+            )}
+            {pastAnswers.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold">書いた答案</h3>
+                {pastAnswers.map((i) => (
+                  <details key={i.id} className="bg-muted rounded-lg px-4 py-2">
+                    <summary className="cursor-pointer text-sm">
+                      {i.prompt}
+                    </summary>
+                    <div className="mt-2">
+                      <StudentAnswer item={i} text={texts[i.id]} />
+                    </div>
+                  </details>
+                ))}
+              </div>
             )}
             {actionError && (
               <p className="text-destructive text-sm">{actionError}</p>

@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/api/auth";
 import { adminDb } from "@/lib/firebase/admin";
 import type { EssayDraft } from "@/lib/types/essay";
 import { resolveDraftTopicLabel } from "@/lib/essay/draft-topic-label";
+import { BOARD_DRAFT_PREFIX } from "@/lib/sessions/board";
 
 /**
  * 1人あたり残す下書きの数。自動保存は書いている間ずっと走るため、
@@ -32,35 +33,38 @@ export async function GET(request: NextRequest) {
       .orderBy("updatedAt", "desc")
       .get();
 
-    const drafts = snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        directText: data.directText ?? "",
-        topic: data.topic ?? "",
-        universityId: data.universityId ?? "",
-        facultyId: data.facultyId ?? "",
-        selectedCompoundId: data.selectedCompoundId ?? "",
-        customMaxLength: data.customMaxLength,
-        writingDirection: data.writingDirection,
-        inputMode: "text",
-        universityName: data.universityName ?? "",
-        facultyName: data.facultyName ?? "",
-        themeId: data.themeId,
-        pastQuestionId: data.pastQuestionId,
-        homeworkId: data.homeworkId,
-        reportMaterialId: data.reportMaterialId,
-        oralExam: data.oralExam,
-        oralExamAnswers: data.oralExamAnswers,
-        topicLabel: resolveDraftTopicLabel(data),
-        createdAt:
-          data.createdAt?.toDate?.()?.toISOString() ??
-          (typeof data.createdAt === "string" ? data.createdAt : ""),
-        updatedAt:
-          data.updatedAt?.toDate?.()?.toISOString() ??
-          (typeof data.updatedAt === "string" ? data.updatedAt : ""),
-      } as EssayDraft;
-    });
+    // 授業の板で書いた答案（sessionId 付き）は授業の画面だけで扱う
+    const drafts = snap.docs
+      .filter((d) => !d.data().sessionId)
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          directText: data.directText ?? "",
+          topic: data.topic ?? "",
+          universityId: data.universityId ?? "",
+          facultyId: data.facultyId ?? "",
+          selectedCompoundId: data.selectedCompoundId ?? "",
+          customMaxLength: data.customMaxLength,
+          writingDirection: data.writingDirection,
+          inputMode: "text",
+          universityName: data.universityName ?? "",
+          facultyName: data.facultyName ?? "",
+          themeId: data.themeId,
+          pastQuestionId: data.pastQuestionId,
+          homeworkId: data.homeworkId,
+          reportMaterialId: data.reportMaterialId,
+          oralExam: data.oralExam,
+          oralExamAnswers: data.oralExamAnswers,
+          topicLabel: resolveDraftTopicLabel(data),
+          createdAt:
+            data.createdAt?.toDate?.()?.toISOString() ??
+            (typeof data.createdAt === "string" ? data.createdAt : ""),
+          updatedAt:
+            data.updatedAt?.toDate?.()?.toISOString() ??
+            (typeof data.updatedAt === "string" ? data.updatedAt : ""),
+        } as EssayDraft;
+      });
 
     return NextResponse.json({ drafts });
   } catch (error) {
@@ -98,6 +102,13 @@ export async function POST(request: NextRequest) {
     const draftId: string = isNew
       ? `draft_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
       : body.draftId;
+    // 授業の板の答案は版の付いた専用の経路だけが書く
+    if (draftId.startsWith(BOARD_DRAFT_PREFIX)) {
+      return NextResponse.json(
+        { error: "授業の答案はここでは保存できません" },
+        { status: 403 }
+      );
+    }
 
     const data: Record<string, unknown> = {
       directText:
@@ -153,8 +164,9 @@ export async function POST(request: NextRequest) {
      * キー自体が無いのはこの仕組みより前の画面なので、これまでどおり通す。
      */
     const conflict = await adminDb.runTransaction(async (tx) => {
-      if (!isNew && "baseUpdatedAt" in body) {
-        const current = await tx.get(ref);
+      const current = isNew ? null : await tx.get(ref);
+      if (current?.data()?.sessionId) return "board";
+      if (current && "baseUpdatedAt" in body) {
         const currentMs: number | undefined = current
           .data()
           ?.updatedAt?.toMillis?.();
@@ -173,6 +185,12 @@ export async function POST(request: NextRequest) {
       tx.set(ref, data, { merge: true });
       return null;
     });
+    if (conflict === "board") {
+      return NextResponse.json(
+        { error: "授業の答案はここでは保存できません" },
+        { status: 403 }
+      );
+    }
     if (conflict) {
       return NextResponse.json(
         {
@@ -190,7 +208,10 @@ export async function POST(request: NextRequest) {
         .collection(`users/${uid}/essayDrafts`)
         .orderBy("updatedAt", "desc")
         .get();
-      const stale = snap.docs.slice(DRAFT_KEEP_COUNT);
+      // 授業の答案は数えも消しもしない（消すと授業の画面の答案の正本が無くなる）
+      const stale = snap.docs
+        .filter((d) => !d.data().sessionId)
+        .slice(DRAFT_KEEP_COUNT);
       if (stale.length > 0) {
         const batch = adminDb.batch();
         stale.forEach((doc) => batch.delete(doc.ref));

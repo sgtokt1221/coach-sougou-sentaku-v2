@@ -24,7 +24,8 @@ export async function GET(
       );
     }
     const doc = await adminDb.doc(`users/${uid}/essayDrafts/${id}`).get();
-    if (!doc.exists) {
+    // 授業の板の答案はふつうの小論文の画面では開かない（版なしで上書きされる）
+    if (!doc.exists || doc.data()?.sessionId) {
       return NextResponse.json(
         { error: "下書きが見つかりません" },
         { status: 404 }
@@ -85,7 +86,14 @@ export async function DELETE(
         { status: 500 }
       );
     }
-    await adminDb.doc(`users/${uid}/essayDrafts/${id}`).delete();
+    const ref = adminDb.doc(`users/${uid}/essayDrafts/${id}`);
+    if ((await ref.get()).data()?.sessionId) {
+      return NextResponse.json(
+        { error: "授業の答案は消せません" },
+        { status: 403 }
+      );
+    }
+    await ref.delete();
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Essay draft DELETE error:", error);

@@ -60,29 +60,32 @@ export async function GET(
       .orderBy("updatedAt", "desc")
       .get();
 
-    const drafts: EssayDraft[] = snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        directText: data.directText ?? "",
-        topic: data.topic ?? "",
-        universityId: data.universityId ?? "",
-        facultyId: data.facultyId ?? "",
-        selectedCompoundId: data.selectedCompoundId ?? "",
-        customMaxLength: data.customMaxLength,
-        universityName: data.universityName ?? "",
-        facultyName: data.facultyName ?? "",
-        themeId: data.themeId,
-        pastQuestionId: data.pastQuestionId,
-        homeworkId: data.homeworkId,
-        reportMaterialId: data.reportMaterialId,
-        oralExam: data.oralExam,
-        oralExamAnswers: data.oralExamAnswers,
-        topicLabel: resolveDraftTopicLabel(data),
-        createdAt: toIso(data.createdAt),
-        updatedAt: toIso(data.updatedAt),
-      };
-    });
+    // 授業の板で書いた答案はセッションの画面で見る
+    const drafts: EssayDraft[] = snap.docs
+      .filter((d) => !d.data().sessionId)
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          directText: data.directText ?? "",
+          topic: data.topic ?? "",
+          universityId: data.universityId ?? "",
+          facultyId: data.facultyId ?? "",
+          selectedCompoundId: data.selectedCompoundId ?? "",
+          customMaxLength: data.customMaxLength,
+          universityName: data.universityName ?? "",
+          facultyName: data.facultyName ?? "",
+          themeId: data.themeId,
+          pastQuestionId: data.pastQuestionId,
+          homeworkId: data.homeworkId,
+          reportMaterialId: data.reportMaterialId,
+          oralExam: data.oralExam,
+          oralExamAnswers: data.oralExamAnswers,
+          topicLabel: resolveDraftTopicLabel(data),
+          createdAt: toIso(data.createdAt),
+          updatedAt: toIso(data.updatedAt),
+        };
+      });
 
     return NextResponse.json({ drafts });
   } catch (error) {

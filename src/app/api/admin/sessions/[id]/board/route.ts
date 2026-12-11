@@ -7,6 +7,7 @@ import {
   setActiveBoardItem,
   showPracticeQuestion,
 } from "@/lib/sessions/board-store";
+import { loadBoardTexts } from "@/lib/sessions/board-text-store";
 import { resolveUsage } from "@/lib/growth/practice-questions-helpers";
 import type { Session } from "@/lib/types/session";
 
@@ -50,7 +51,7 @@ async function guard(request: NextRequest, params: Params["params"]) {
   return { db: adminDb, id, session };
 }
 
-/** GET — 生徒の画面に出している問題と、出せる類題 */
+/** GET — 生徒の画面に出している問題、出せる類題、生徒が書いている答案 */
 export async function GET(request: NextRequest, { params }: Params) {
   const g = await guard(request, params);
   if ("error" in g) return g.error;
@@ -63,7 +64,11 @@ export async function GET(request: NextRequest, { params }: Params) {
       usage: resolveUsage(q),
     }))
     .sort((a, b) => USAGE_ORDER[a.usage] - USAGE_ORDER[b.usage]);
-  return NextResponse.json({ board: await loadBoard(g.db, g.id), questions });
+  const [board, texts] = await Promise.all([
+    loadBoard(g.db, g.id),
+    loadBoardTexts(g.db, g.id),
+  ]);
+  return NextResponse.json({ board, questions, texts });
 }
 
 /**

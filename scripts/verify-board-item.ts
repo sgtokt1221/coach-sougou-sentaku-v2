@@ -4,7 +4,13 @@
  */
 import assert from "node:assert/strict";
 import type { PracticeQuestion } from "../src/lib/types/growth-report";
-import { readBoardState, toBoardItem } from "../src/lib/sessions/board";
+import {
+  boardCharLimit,
+  boardDraftId,
+  readBoardState,
+  readBoardText,
+  toBoardItem,
+} from "../src/lib/sessions/board";
 
 const full: PracticeQuestion = {
   id: "pq_p_1",
@@ -64,5 +70,15 @@ assert.ok(read);
 assert.equal(read.items.length, 1);
 assert.ok(!JSON.stringify(read).includes("解答例"));
 assert.equal(read.activeItemId, null, "無い問題を出している扱いにしない");
+
+// 答案の写し: 版が読めなければ 0（初めての保存として扱う）
+assert.deepEqual(readBoardText(undefined), { text: "", rev: 0, updatedAt: "" });
+assert.equal(readBoardText({ text: "a", rev: 1.5 }).rev, 0);
+assert.equal(readBoardText({ text: "a", rev: 3, updatedAt: "x" }).rev, 3);
+assert.equal(boardCharLimit("あなたの考えを600字で述べよ"), 600);
+assert.equal(boardCharLimit("高2の活動で何を感じましたか？"), null);
+// 普通の下書きの id（draft_…）と重ならず、Firestore の予約（__）を作らない
+assert.ok(boardDraftId("s1", "i1").startsWith("sb_"));
+assert.ok(!boardDraftId("s1", "i1").includes("__"));
 
 console.log("verify-board-item: ok");
