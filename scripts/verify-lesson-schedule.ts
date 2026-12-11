@@ -5,6 +5,9 @@
 import {
   SCHEDULED_AT_PATTERN,
   addDays,
+  addMinutesToTime,
+  findClashes,
+  lessonTimeOptions,
   overlaps,
   splitScheduledAt,
   toScheduledAt,
@@ -12,6 +15,7 @@ import {
   weekStartMonday,
 } from "../src/lib/sessions/schedule";
 import { parseScheduledAt } from "../src/lib/types/session";
+import { formatSessionTimeJst } from "../src/lib/notifications/push-payload";
 import { normalizeScheduledAt, parseLessonDuration } from "../src/lib/sessions/lesson-input";
 
 let failed = 0;
@@ -61,6 +65,23 @@ check(normalizeScheduledAt("2026-12-24T16:30:15") === null, "API: 秒が0でな�
 check(normalizeScheduledAt("2026-12-24T16:30:00Z") === null, "API: ゾーン付きは断る");
 check(parseLessonDuration(90) === 90 && parseLessonDuration(null) === null, "API: 長さ90と未設定を通す");
 check(parseLessonDuration(5) === undefined && parseLessonDuration(60.5) === undefined && parseLessonDuration("60") === undefined, "API: 不正な長さを断る");
+
+check(addMinutesToTime("18:00", 90) === "19:30" && addMinutesToTime("23:30", 60) === "00:30", "終わりの時刻");
+check(lessonTimeOptions()[0] === "08:00" && lessonTimeOptions().at(-1) === "22:00" && lessonTimeOptions("17:15").includes("17:15"), "はじまりの候補");
+{
+  const ss = [
+    { id: "a", status: "scheduled", teacherId: "t1", studentId: "s1", scheduledAt: "2026-12-17T17:00:00", duration: 60 },
+    { id: "b", status: "cancelled", teacherId: "t2", studentId: "s2", scheduledAt: "2026-12-17T17:00:00", duration: 60 },
+  ];
+  const slot = { scheduledAt: "2026-12-17T17:30:00", duration: 60 };
+  check(findClashes(slot, { teacherId: "t1" }, ss).teacher?.id === "a", "重なり: 講師");
+  check(findClashes(slot, { teacherId: "t2", studentId: "s2" }, ss).teacher === null, "重なり: 取り消した回は数えない");
+  check(findClashes(slot, { teacherId: "t1", excludeId: "a" }, ss).teacher === null, "重なり: 直している回そのものは数えない");
+}
+
+// 通知の時刻（サーバーは UTC。TZ=UTC で流しても日本時間で出ること）
+check(formatSessionTimeJst("2026-12-17T17:00:00") === "12/17(木) 17:00", "通知: ゾーン無しを日本時間で出す");
+check(formatSessionTimeJst("2026-12-17T08:00:00.000Z") === "12/17(木) 17:00", "通知: UTC の文字列も日本時間で出す");
 
 if (failed) {
   console.error(`${failed} 件失敗`);

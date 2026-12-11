@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Session } from "@/lib/types/session";
-import { shouldMarkEnded } from "@/lib/types/session";
+import { sessionEndTime, shouldMarkEnded } from "@/lib/types/session";
 import { generateSessionSummary } from "@/lib/ai/generate-session-summary";
 import { requireRole, scopeStudentById } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
@@ -14,6 +14,7 @@ import {
   parseLessonDuration,
   resolveLessonTeacher,
 } from "@/lib/sessions/lesson-input";
+import { notifyLessonCancelled } from "@/lib/sessions/lesson-notify";
 
 export async function GET(
   request: NextRequest,
@@ -145,6 +146,15 @@ export async function PATCH(
       const at = normalizeScheduledAt(updates.scheduledAt);
       if (!at) return NextResponse.json({ error: "日時が不正です" }, { status: 400 });
       updates.scheduledAt = at;
+      // 時刻が過ぎて自動で「終わり」になった回（始めていない）を先の日へ動かしたら、予定に戻す（振替）
+      if (
+        prevData.status === "ended" &&
+        !prevData.startedAt &&
+        !("status" in updates) &&
+        sessionEndTime({ scheduledAt: at, duration: updates.duration ?? prevData.duration }) > Date.now()
+      ) {
+        updates.status = "scheduled";
+      }
     }
     if ("duration" in updates) {
       const d = parseLessonDuration(updates.duration);
@@ -250,8 +260,18 @@ export async function DELETE(
       auth,
     );
     if (denied) return denied;
+    const data = snap.data() as Session;
     await ref.delete();
-    return NextResponse.json({ success: true, id });
+    // 予定どおりの回を消したら生徒に知らせる（届かなくても消したことは成功で返す）
+    let notified = false;
+    if (data.status === "scheduled" && data.studentId) {
+      try {
+        notified = await notifyLessonCancelled(data.studentId, data.scheduledAt);
+      } catch (e) {
+        console.warn("[sessions] 取り消しの通知に失敗:", e);
+      }
+    }
+    return NextResponse.json({ success: true, id, notified });
   } catch (error) {
     console.error("Failed to delete session:", error);
     return NextResponse.json({ error: "セッションの削除に失敗しました" }, { status: 500 });

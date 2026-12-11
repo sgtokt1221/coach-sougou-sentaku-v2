@@ -1,3 +1,4 @@
+import { parseScheduledAt } from "@/lib/types/session";
 /**
  * プッシュ通知のペイロードを1か所で組み立てる。
  *
@@ -112,7 +113,9 @@ export function buildPushMessage(
 const JST = "Asia/Tokyo";
 
 function jstParts(iso: string): Record<string, string> | null {
-  const d = new Date(iso);
+  // sessions.scheduledAt はタイムゾーン無しの日本時間。new Date() に渡すと UTC の
+  // サーバーでは UTC として読まれ、17:00 の回が「02:00」と通知された。ゾーンが無ければ +09:00 を補う
+  const d = new Date(parseScheduledAt(iso));
   if (!Number.isFinite(d.getTime())) return null;
   const parts = new Intl.DateTimeFormat("ja-JP", {
     timeZone: JST,

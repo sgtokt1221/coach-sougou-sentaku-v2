@@ -56,3 +56,41 @@ export function overlaps(a: Slot, b: Slot): boolean {
   if (Number.isNaN(aStart) || Number.isNaN(bStart)) return false;
   return aStart < sessionEndTime(b) && bStart < sessionEndTime(a);
 }
+
+/** "17:00" に n 分足した時刻（日をまたいだら 24 で回す） */
+export function addMinutesToTime(time: string, minutes: number): string {
+  const [h, m] = time.split(":").map(Number);
+  const t = h * 60 + m + minutes;
+  return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
+/** はじまりの候補（30分きざみ 8:00〜22:00）。今の値が候補に無ければ足す */
+export function lessonTimeOptions(current?: string): string[] {
+  const base = Array.from({ length: 29 }, (_, i) => {
+    const m = 8 * 60 + i * 30;
+    return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  });
+  return current && !base.includes(current) ? [...base, current].sort() : base;
+}
+
+type ClashSession = Slot & {
+  id: string;
+  status: string;
+  teacherId?: string;
+  studentId?: string;
+};
+
+/** 同じ時間に、講師・生徒それぞれ別の回があるか（取り消した回と自分自身は除く） */
+export function findClashes<T extends ClashSession>(
+  slot: Slot,
+  who: { teacherId?: string; studentId?: string; excludeId?: string },
+  sessions: T[]
+): { teacher: T | null; student: T | null } {
+  const live = sessions.filter(
+    (s) => s.status !== "cancelled" && s.id !== who.excludeId && overlaps(slot, s)
+  );
+  return {
+    teacher: who.teacherId ? live.find((s) => s.teacherId === who.teacherId) ?? null : null,
+    student: who.studentId ? live.find((s) => s.studentId === who.studentId) ?? null : null,
+  };
+}

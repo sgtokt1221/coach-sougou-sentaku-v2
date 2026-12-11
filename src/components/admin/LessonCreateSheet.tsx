@@ -18,7 +18,20 @@ import { usePersistentDraft } from "@/hooks/usePersistentDraft";
 import { kindToTypeResearch, parseScheduledAt } from "@/lib/types/session";
 import type { Session } from "@/lib/types/session";
 import type { StudentListItem, TeacherListItem } from "@/lib/types/admin";
-import { overlaps, splitScheduledAt, toScheduledAt } from "@/lib/sessions/schedule";
+import {
+  findClashes,
+  lessonTimeOptions,
+  splitScheduledAt,
+  toScheduledAt,
+} from "@/lib/sessions/schedule";
+import {
+  ClashLines,
+  clashMessages,
+  lessonChip as chip,
+  lessonControl as control,
+  lessonFieldLabel as fieldLabel,
+  lessonStaffLabel,
+} from "@/components/admin/lesson-ui";
 
 /** 開くときに決まっていること（表の空き枠・生徒のドロップ・ボタン） */
 export interface LessonCreateInitial {
@@ -65,35 +78,10 @@ const EMPTY: Form = {
 
 const DURATIONS = [60, 90, 120];
 
-/** はじまりの候補（30分きざみ 8:00〜22:00） */
-const TIME_OPTIONS = Array.from({ length: 29 }, (_, i) => {
-  const m = 8 * 60 + i * 30;
-  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-});
-
 function newRequestId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function endTime(time: string, duration: number): string {
-  const [h, m] = time.split(":").map(Number);
-  const t = h * 60 + m + duration;
-  return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
-}
-
-const fieldLabel = "text-sm font-bold text-foreground/80";
-const control =
-  "h-12 w-full rounded-xl border border-input bg-background px-3 text-base";
-
-function chip(on: boolean) {
-  return cn(
-    "flex h-12 items-center justify-center gap-2 rounded-xl text-base transition-colors",
-    on
-      ? "bg-foreground font-bold text-background"
-      : "border border-input bg-background hover:bg-muted"
-  );
 }
 
 export default function LessonCreateSheet({
@@ -172,42 +160,25 @@ export default function LessonCreateSheet({
   }, [student, sessions]);
 
   // 重なり: 講師と生徒それぞれ。止めはせず、赤で出す
-  const clashes = useMemo(() => {
-    if (!scheduledAt) return [];
-    const slot = { scheduledAt, duration: form.duration };
-    const out: string[] = [];
-    const live = sessions.filter((s) => s.status !== "cancelled");
-    const range = (s: Session) => {
-      const d = splitScheduledAt(s.scheduledAt);
-      return d ? `${d.time}〜${endTime(d.time, s.duration ?? 60)}` : "";
-    };
-    if (form.teacherId) {
-      const hit = live.find((s) => s.teacherId === form.teacherId && overlaps(slot, s));
-      if (hit) {
-        const name = staff.find((t) => t.uid === form.teacherId)?.displayName ?? "講師";
-        out.push(`${name}は ${range(hit)} に${hit.studentName || "別"}の授業があります`);
-      }
-    }
-    if (form.studentId) {
-      const hit = live.find((s) => s.studentId === form.studentId && overlaps(slot, s));
-      if (hit) {
-        out.push(`${student?.displayName ?? "生徒"}は ${range(hit)} に授業があります`);
-      }
-    }
-    return out;
-  }, [scheduledAt, form.duration, form.teacherId, form.studentId, sessions, staff, student]);
+  const clashes = useMemo(
+    () =>
+      scheduledAt
+        ? clashMessages(
+            findClashes(
+              { scheduledAt, duration: form.duration },
+              { teacherId: form.teacherId, studentId: form.studentId },
+              sessions
+            ),
+            staff.find((t) => t.uid === form.teacherId)?.displayName ?? "講師",
+            student?.displayName ?? "生徒"
+          )
+        : [],
+    [scheduledAt, form.duration, form.teacherId, form.studentId, sessions, staff, student]
+  );
 
-  const timeOptions = form.time && !TIME_OPTIONS.includes(form.time)
-    ? [...TIME_OPTIONS, form.time].sort()
-    : TIME_OPTIONS;
+  const timeOptions = lessonTimeOptions(form.time);
 
-  const staffLabel = (t: TeacherListItem) => {
-    const parts: string[] = [];
-    if (t.role === "admin") parts.push(t.isSelf ? "管理者・自分" : "管理者");
-    else if (t.isSelf) parts.push("自分");
-    const assigned = student?.assignedTeacherIds?.includes(t.uid);
-    return `${t.displayName || "名前なし"}${parts.length ? `（${parts.join("・")}）` : ""}${assigned ? "・担当" : ""}`;
-  };
+  const staffLabel = (t: TeacherListItem) => lessonStaffLabel(t, student?.assignedTeacherIds);
 
   const canSubmit = !!form.studentId && !!scheduledAt && !submitting;
 
@@ -363,14 +334,7 @@ export default function LessonCreateSheet({
                 </option>
               ))}
             </select>
-            {clashes.map((c) => (
-              <p
-                key={c}
-                className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200"
-              >
-                {c}
-              </p>
-            ))}
+            <ClashLines lines={clashes} />
           </div>
 
           <div className="space-y-1.5">
