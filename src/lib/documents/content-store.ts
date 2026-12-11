@@ -1,5 +1,37 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import type { DocumentReview } from "@/lib/types/document";
+import type { BoardTextEditor } from "@/lib/sessions/board";
+
+/**
+ * 授業の板に出ている書類の印（documents/{id}.boardLink）。
+ * 講師が下げずに授業を終えても残らないよう、立ててから BOARD_LINK_TTL_MS で無いものとみなす
+ * （残ると版を送らない保存＝作成ウィザードがその書類でずっと断られる）。
+ */
+export interface DocumentBoardLink {
+  sessionId: string;
+  itemId: string;
+  /** 立てた時刻（ISO） */
+  at: string;
+}
+export const BOARD_LINK_TTL_MS = 3 * 60 * 60 * 1000;
+
+export function activeBoardLink(
+  raw: unknown,
+  now: string
+): DocumentBoardLink | null {
+  const r = raw as Partial<DocumentBoardLink> | undefined;
+  if (
+    typeof r?.sessionId !== "string" ||
+    typeof r.itemId !== "string" ||
+    typeof r.at !== "string"
+  ) {
+    return null;
+  }
+  const age = Date.parse(now) - Date.parse(r.at);
+  return Number.isFinite(age) && age < BOARD_LINK_TTL_MS
+    ? { sessionId: r.sessionId, itemId: r.itemId, at: r.at }
+    : null;
+}
 
 /**
  * 書類の本文（documents/{id}.content）を書く唯一の経路。
@@ -11,6 +43,8 @@ import type { DocumentReview } from "@/lib/types/document";
  * - 本文が半分未満に減る保存では、減る前の本文を版に残す（2026-10-06 に全文が消えた事故の対策）。
  * - 本文を直したら、承認・差し戻し済みのレビュー状態は「再確認待ち」に戻す。
  * - `extra` は同じトランザクションで一緒に書く（題・状態など。呼び出し側が検査済みのもの）。
+ * - 板に出ている間は、どの画面から保存しても板の写し（sessions/{id}/boardTexts/{itemId}）を
+ *   同じトランザクションで書く（書類エディタで直した分も授業の画面に届く）。
  */
 export type WriteContentResult =
   | { ok: true; rev: number; updates: Record<string, unknown> }
@@ -30,6 +64,10 @@ export async function writeDocumentContent(
     ownerUid?: string;
     /** 一緒に書くほかの項目 */
     extra?: Record<string, unknown>;
+    /** 授業の板から書くとき。下げた直後でも写しを書く */
+    board?: { sessionId: string; itemId: string; editor: BoardTextEditor };
+    /** 今の本文を必ず版に残してから書く（授業で白紙から書き直した文を反映するとき） */
+    keepBefore?: boolean;
   },
   now = new Date().toISOString()
 ): Promise<WriteContentResult> {
@@ -41,12 +79,19 @@ export async function writeDocumentContent(
     if (input.ownerUid && data.userId !== input.ownerUid) {
       return { ok: false, reason: "forbidden" } as const;
     }
-    const currentRev = typeof data.contentRev === "number" ? data.contentRev : 0;
+    const currentRev =
+      typeof data.contentRev === "number" ? data.contentRev : 0;
     const prev = typeof data.content === "string" ? data.content : "";
+    const link = activeBoardLink(data.boardLink, now);
     const stale =
-      input.baseRev === undefined ? !!data.boardLink : input.baseRev !== currentRev;
+      input.baseRev === undefined ? !!link : input.baseRev !== currentRev;
     if (stale) {
-      return { ok: false, reason: "conflict", rev: currentRev, content: prev } as const;
+      return {
+        ok: false,
+        reason: "conflict",
+        rev: currentRev,
+        content: prev,
+      } as const;
     }
 
     const content = input.content;
@@ -59,13 +104,24 @@ export async function writeDocumentContent(
     };
 
     const added: Record<string, unknown>[] = [];
-    const prevVersions = (Array.isArray(data.versions) ? data.versions : []) as {
+    const prevVersions = (
+      Array.isArray(data.versions) ? data.versions : []
+    ) as {
       content?: string;
     }[];
-    if (
+    const lastVersion = prevVersions[prevVersions.length - 1]?.content;
+    if (input.keepBefore && prev.trim() && lastVersion !== prev) {
+      added.push({
+        id: `v-${Date.now()}-session`,
+        content: prev,
+        wordCount: prev.length,
+        createdAt: now,
+        reason: "before-session",
+      });
+    } else if (
       prev.length >= 200 &&
       content.length < prev.length * 0.5 &&
-      prevVersions[prevVersions.length - 1]?.content !== prev
+      lastVersion !== prev
     ) {
       added.push({
         id: `v-${Date.now()}-before`,
@@ -91,6 +147,19 @@ export async function writeDocumentContent(
     }
 
     tx.update(ref, updates);
+
+    const mirror = input.board ?? link;
+    if (mirror) {
+      tx.set(
+        db.doc(`sessions/${mirror.sessionId}/boardTexts/${mirror.itemId}`),
+        {
+          text: content,
+          rev: currentRev + 1,
+          updatedAt: now,
+          editor: input.board?.editor ?? "student",
+        }
+      );
+    }
     return { ok: true, rev: currentRev + 1, updates } as const;
   });
 }

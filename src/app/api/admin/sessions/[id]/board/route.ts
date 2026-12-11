@@ -4,9 +4,14 @@ import {
   BoardError,
   loadBoard,
   setActiveBoardItem,
+  showDocument,
   showPracticeQuestion,
 } from "@/lib/sessions/board-store";
-import { loadBoardTexts } from "@/lib/sessions/board-text-store";
+import {
+  applyRewriteToDocument,
+  loadBoardTexts,
+} from "@/lib/sessions/board-text-store";
+import { documentTypeLabel } from "@/lib/documents/kind";
 import { resolveUsage } from "@/lib/growth/practice-questions-helpers";
 
 type Params = { params: Promise<{ id: string }> };
@@ -26,16 +31,42 @@ export async function GET(request: NextRequest, { params }: Params) {
       usage: resolveUsage(q),
     }))
     .sort((a, b) => USAGE_ORDER[a.usage] - USAGE_ORDER[b.usage]);
-  const [board, texts] = await Promise.all([
+  const [board, texts, docSnap] = await Promise.all([
     loadBoard(g.db, g.id),
     loadBoardTexts(g.db, g.id),
+    g.db
+      .collection("documents")
+      .where("userId", "==", g.session.studentId)
+      .get(),
   ]);
-  return NextResponse.json({ board, questions, texts });
+  // 生徒の書類（作成の途中のものは除く）。本文は送らない
+  const documents = docSnap.docs
+    .map((d): Record<string, unknown> & { id: string } => ({
+      ...d.data(),
+      id: d.id,
+    }))
+    .filter((d) => {
+      const w = d.wizardState as { completed?: boolean } | undefined;
+      return !w || w.completed === true;
+    })
+    .sort((a, b) =>
+      String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? ""))
+    )
+    .map((d) => ({
+      id: d.id,
+      label: documentTypeLabel({ type: d.type, customName: d.customName }),
+      universityName:
+        typeof d.universityName === "string" ? d.universityName : "",
+      facultyName: typeof d.facultyName === "string" ? d.facultyName : "",
+      wordCount: typeof d.wordCount === "number" ? d.wordCount : 0,
+    }));
+  return NextResponse.json({ board, questions, texts, documents });
 }
 
 /**
  * POST — 生徒の画面を変える。
- * body: { action: "show", questionId } | { action: "activate", itemId } | { action: "hide" }
+ * body: { action: "show", questionId } | { action: "showDocument", documentId, mode }
+ *   | { action: "applyRewrite", itemId } | { action: "activate", itemId } | { action: "hide" }
  */
 export async function POST(request: NextRequest, { params }: Params) {
   const g = await guard(request, params);
@@ -49,6 +80,20 @@ export async function POST(request: NextRequest, { params }: Params) {
       return NextResponse.json({
         board: await showPracticeQuestion(g.db, g.id, body.questionId),
       });
+    }
+    if (
+      body?.action === "showDocument" &&
+      typeof body.documentId === "string" &&
+      (body.mode === "edit" || body.mode === "rewrite")
+    ) {
+      return NextResponse.json({
+        board: await showDocument(g.db, g.id, body.documentId, body.mode),
+      });
+    }
+    if (body?.action === "applyRewrite" && typeof body.itemId === "string") {
+      return NextResponse.json(
+        await applyRewriteToDocument(g.db, g.id, body.itemId)
+      );
     }
     if (body?.action === "activate" && typeof body.itemId === "string") {
       return NextResponse.json({

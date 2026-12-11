@@ -15,7 +15,14 @@ export const BOARD_STATE_DOC = "state";
 /** 1回の授業で出せる問題の数の上限（文書の大きさを抑える） */
 export const BOARD_ITEMS_MAX = 30;
 
-export type BoardItemKind = "essay" | "interview";
+export type BoardItemKind = "essay" | "interview" | "document";
+
+/** 書類の出し方。edit: 本物の書類を一緒に直す / rewrite: 下書きに白紙から書き、最後に反映する */
+export type DocumentBoardMode = "edit" | "rewrite";
+
+export type BoardItemSource =
+  | { type: "practice"; questionId: string }
+  | { type: "document"; documentId: string; mode: DocumentBoardMode };
 
 export interface BoardItem {
   /**
@@ -27,7 +34,9 @@ export interface BoardItem {
   kind: BoardItemKind;
   /** 出した時点の問題文の写し。あとで類題を直しても変わらない */
   prompt: string;
-  source: { type: "practice"; questionId: string };
+  source: BoardItemSource;
+  /** 字数の目安（書類の目標字数）。無ければ問題文の「600字」などから取る */
+  charLimit?: number;
   createdAt: string;
 }
 
@@ -38,6 +47,41 @@ export interface SessionBoardState {
   activeItemId: string | null;
   items: BoardItem[];
   updatedAt: string;
+}
+
+/** 答案を書ける問題か（面接の質問は口頭で答える） */
+export const isWritableItem = (item: BoardItem) => item.kind !== "interview";
+
+/**
+ * 書類から生徒に見せてよい項目（名前・大学と学部・設問・目標字数）だけを写す。
+ * 本文・添削・講師のコメントは写さない。
+ */
+export function toDocumentBoardItem(
+  doc: {
+    id: string;
+    label: string;
+    universityName?: string;
+    facultyName?: string;
+    question?: string;
+    targetWordCount?: number;
+  },
+  mode: DocumentBoardMode,
+  id: string,
+  now: string
+): BoardItem {
+  const where = [doc.universityName, doc.facultyName].filter(Boolean).join(" ");
+  const head = where ? `${doc.label}（${where}）` : doc.label;
+  const question = doc.question?.trim();
+  return {
+    id,
+    kind: "document",
+    prompt: question ? `${head}\n${question}` : head,
+    source: { type: "document", documentId: doc.id, mode },
+    ...(doc.targetWordCount && doc.targetWordCount > 0
+      ? { charLimit: Math.round(doc.targetWordCount) }
+      : {}),
+    createdAt: now,
+  };
 }
 
 /** 類題から生徒に見せてよい項目だけを写す */
@@ -55,23 +99,45 @@ export function toBoardItem(
   };
 }
 
+function readSource(raw: unknown): BoardItemSource | null {
+  const s = raw as Record<string, unknown> | undefined;
+  if (s?.type === "document") {
+    if (typeof s.documentId !== "string") return null;
+    return {
+      type: "document",
+      documentId: s.documentId,
+      mode: s.mode === "rewrite" ? "rewrite" : "edit",
+    };
+  }
+  if (typeof s?.questionId !== "string") return null;
+  return { type: "practice", questionId: s.questionId };
+}
+
 function readItem(raw: unknown): BoardItem | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  const source = r.source as Record<string, unknown> | undefined;
+  const source = readSource(r.source);
   if (
     typeof r.id !== "string" ||
     typeof r.prompt !== "string" ||
     typeof r.createdAt !== "string" ||
-    typeof source?.questionId !== "string"
+    !source
   ) {
     return null;
   }
   return {
     id: r.id,
-    kind: r.kind === "interview" ? "interview" : "essay",
+    kind:
+      source.type === "document"
+        ? "document"
+        : r.kind === "interview"
+          ? "interview"
+          : "essay",
     prompt: r.prompt,
-    source: { type: "practice", questionId: source.questionId },
+    source,
+    ...(typeof r.charLimit === "number" && r.charLimit > 0
+      ? { charLimit: r.charLimit }
+      : {}),
     createdAt: r.createdAt,
   };
 }
@@ -107,7 +173,20 @@ export function activeBoardItem(
 export const BOARD_KIND_LABELS: Record<BoardItemKind, string> = {
   essay: "小論文",
   interview: "面接の質問",
+  document: "出願書類",
 };
+
+export const DOCUMENT_MODE_LABELS: Record<DocumentBoardMode, string> = {
+  edit: "一緒に直す",
+  rewrite: "白紙から書き直す",
+};
+
+/** 生徒・講師の画面に出す問題の種類 */
+export function boardItemLabel(item: BoardItem): string {
+  return item.source.type === "document"
+    ? `${BOARD_KIND_LABELS.document}・${DOCUMENT_MODE_LABELS[item.source.mode]}`
+    : BOARD_KIND_LABELS[item.kind];
+}
 
 /**
  * 生徒が板の問題に書いている答案の写し（sessions/{id}/boardTexts/{itemId}）。
@@ -145,8 +224,11 @@ export function readBoardText(data: unknown): BoardText {
   };
 }
 
-/** 問題文の「600字」などから字数の目安を取る。無ければ null */
-export function boardCharLimit(prompt: string): number | null {
-  const m = prompt.match(/(\d{2,5})\s*字/);
+/** 字数の目安。書類は目標字数、類題は問題文の「600字」などから取る。無ければ null */
+export function boardCharLimit(
+  item: Pick<BoardItem, "prompt" | "charLimit">
+): number | null {
+  if (item.charLimit) return item.charLimit;
+  const m = item.prompt.match(/(\d{2,5})\s*字/);
   return m ? Number(m[1]) : null;
 }

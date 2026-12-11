@@ -9,8 +9,11 @@ import { authFetch } from "@/lib/api/client";
 import { useAuthSWR } from "@/lib/api/swr";
 import {
   activeBoardItem,
-  BOARD_KIND_LABELS,
   boardCharLimit,
+  boardItemLabel,
+  DOCUMENT_MODE_LABELS,
+  isWritableItem,
+  type DocumentBoardMode,
   type BoardItem,
   type BoardText,
   type SessionBoardState,
@@ -27,6 +30,59 @@ interface BoardResponse {
   board: SessionBoardState | null;
   questions: BoardQuestion[];
   texts: Record<string, BoardText>;
+  documents: BoardDocument[];
+}
+
+interface BoardDocument {
+  id: string;
+  label: string;
+  universityName: string;
+  facultyName: string;
+  wordCount: number;
+}
+
+/** 白紙から書き直した文を本物の書類に反映する。置き換えるので2回押させる */
+function ApplyRewriteButton({
+  disabled,
+  busy,
+  onApply,
+}: {
+  disabled: boolean;
+  busy: boolean;
+  onApply: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={disabled}
+        onClick={() => setConfirming(true)}
+      >
+        書類に反映
+      </Button>
+    );
+  }
+  return (
+    <span className="flex items-center gap-2">
+      <Button
+        size="sm"
+        variant="destructive"
+        disabled={disabled}
+        onClick={() => {
+          setConfirming(false);
+          onApply();
+        }}
+      >
+        {busy && <Loader2 className="size-4 animate-spin" />}
+        書類を置き換える
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+        やめる
+      </Button>
+    </span>
+  );
 }
 
 const PAST_ANSWERS_POLL_MS = 5000;
@@ -40,7 +96,7 @@ function timeLabel(iso: string) {
 
 /** 生徒の答案（読むだけ） */
 function StudentAnswer({ item, text }: { item: BoardItem; text?: BoardText }) {
-  const limit = boardCharLimit(item.prompt);
+  const limit = boardCharLimit(item);
   if (!text?.text) {
     return <p className="text-muted-foreground text-sm">まだ書いていません</p>;
   }
@@ -81,7 +137,7 @@ export function SessionBoardPanel({
       refreshInterval: (latest) =>
         active &&
         latest?.board?.items.some(
-          (i) => i.kind === "essay" && i.id !== latest.board?.activeItemId
+          (i) => isWritableItem(i) && i.id !== latest.board?.activeItemId
         )
           ? PAST_ANSWERS_POLL_MS
           : 0,
@@ -89,6 +145,7 @@ export function SessionBoardPanel({
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [applied, setApplied] = useState<string | null>(null);
 
   // 「準備」で類題を直してから戻ってきたときに読み直す（タブは取り外さないため）
   useEffect(() => {
@@ -98,6 +155,7 @@ export function SessionBoardPanel({
   async function send(key: string, body: Record<string, unknown>) {
     setBusy(key);
     setActionError(null);
+    setApplied(null);
     try {
       const res = await authFetch(`/api/admin/sessions/${sessionId}/board`, {
         method: "POST",
@@ -107,6 +165,10 @@ export function SessionBoardPanel({
       const json = await res.json().catch(() => ({}));
       if (!res.ok)
         throw new Error(json.error || "生徒の画面を変えられませんでした");
+      if (body.action === "applyRewrite") {
+        setApplied(String(body.itemId));
+        return;
+      }
       // 下げた問題の答案（書いた答案）も読み直す
       await mutate((prev) => (prev ? { ...prev, board: json.board } : prev));
     } catch (e) {
@@ -122,9 +184,27 @@ export function SessionBoardPanel({
   const shown = activeBoardItem(board);
   const questions = data?.questions ?? [];
   const texts = data?.texts ?? {};
+  const documents = data?.documents ?? [];
+  const isRewrite = (i: BoardItem) =>
+    i.source.type === "document" && i.source.mode === "rewrite";
+  const applyControl = (i: BoardItem) =>
+    isRewrite(i) &&
+    (applied === i.id ? (
+      <span className="text-sm text-teal-800 dark:text-teal-300">
+        書類に反映しました
+      </span>
+    ) : (
+      <ApplyRewriteButton
+        disabled={busy !== null}
+        busy={busy === `apply-${i.id}`}
+        onApply={() =>
+          void send(`apply-${i.id}`, { action: "applyRewrite", itemId: i.id })
+        }
+      />
+    ));
   // 下げた問題に書いた答案もあとから読めるように残す
   const pastAnswers = (board?.items ?? []).filter(
-    (i) => i.id !== shown?.id && i.kind === "essay" && texts[i.id]?.text
+    (i) => i.id !== shown?.id && isWritableItem(i) && texts[i.id]?.text
   );
 
   return (
@@ -154,9 +234,11 @@ export function SessionBoardPanel({
               <div className="flex flex-wrap items-start gap-3 rounded-lg bg-teal-50 px-4 py-3 dark:bg-teal-950/40">
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-semibold text-teal-800 dark:text-teal-300">
-                    表示中・{BOARD_KIND_LABELS[shown.kind]}
+                    表示中・{boardItemLabel(shown)}
                   </div>
-                  <p className="mt-1 text-base font-semibold">{shown.prompt}</p>
+                  <p className="mt-1 text-base font-semibold whitespace-pre-wrap">
+                    {shown.prompt}
+                  </p>
                 </div>
                 <Button
                   size="sm"
@@ -169,8 +251,8 @@ export function SessionBoardPanel({
                   )}
                   下げる
                 </Button>
-                {shown.kind === "essay" && (
-                  <div className="basis-full">
+                {isWritableItem(shown) && (
+                  <div className="basis-full space-y-2">
                     <SharedBoardTextEditor
                       key={shown.id}
                       sessionId={sessionId}
@@ -178,8 +260,9 @@ export function SessionBoardPanel({
                       url={`/api/admin/sessions/${sessionId}/board/items/${shown.id}/text`}
                       commentsUrl={`/api/admin/sessions/${sessionId}/board/items/${shown.id}/comments`}
                       role="teacher"
-                      label="生徒の答案"
+                      label={shown.kind === "document" ? "本文" : "生徒の答案"}
                     />
+                    {applyControl(shown)}
                   </div>
                 )}
               </div>
@@ -197,7 +280,8 @@ export function SessionBoardPanel({
               <ul className="divide-y">
                 {questions.map((q) => {
                   const isShown =
-                    shown?.source.questionId === q.id &&
+                    shown?.source.type === "practice" &&
+                    shown.source.questionId === q.id &&
                     shown.prompt === q.title;
                   return (
                     <li key={q.id} className="flex items-center gap-3 py-2.5">
@@ -224,16 +308,73 @@ export function SessionBoardPanel({
                 })}
               </ul>
             )}
+            {documents.length > 0 && (
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold">出願書類</h3>
+                <ul className="divide-y">
+                  {documents.map((d) => {
+                    const shownMode: DocumentBoardMode | null =
+                      shown?.source.type === "document" &&
+                      shown.source.documentId === d.id
+                        ? shown.source.mode
+                        : null;
+                    return (
+                      <li
+                        key={d.id}
+                        className="flex flex-wrap items-center gap-2 py-2.5"
+                      >
+                        <span className="min-w-0 flex-1 text-sm">
+                          {d.label}
+                          <span className="text-muted-foreground ml-2 text-xs">
+                            {[d.universityName, d.facultyName]
+                              .filter(Boolean)
+                              .join(" ")}
+                            ・{d.wordCount}字
+                          </span>
+                        </span>
+                        {(["edit", "rewrite"] as const).map((mode) => {
+                          const key = `${d.id}-${mode}`;
+                          const isShown = shownMode === mode;
+                          return (
+                            <Button
+                              key={mode}
+                              size="sm"
+                              variant={isShown ? "secondary" : "outline"}
+                              disabled={busy !== null || isShown}
+                              onClick={() =>
+                                void send(key, {
+                                  action: "showDocument",
+                                  documentId: d.id,
+                                  mode,
+                                })
+                              }
+                            >
+                              {busy === key && (
+                                <Loader2 className="size-4 animate-spin" />
+                              )}
+                              {isShown ? "表示中" : DOCUMENT_MODE_LABELS[mode]}
+                            </Button>
+                          );
+                        })}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
             {pastAnswers.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-sm font-semibold">書いた答案</h3>
                 {pastAnswers.map((i) => (
                   <details key={i.id} className="bg-muted rounded-lg px-4 py-2">
                     <summary className="cursor-pointer text-sm">
-                      {i.prompt}
+                      {i.kind === "document"
+                        ? `${boardItemLabel(i)}・${i.prompt.split("\n")[0]}`
+                        : i.prompt}
                     </summary>
-                    <div className="mt-2">
+                    <div className="mt-2 space-y-2">
                       <StudentAnswer item={i} text={texts[i.id]} />
+                      {applyControl(i)}
                     </div>
                   </details>
                 ))}

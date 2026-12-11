@@ -1799,6 +1799,14 @@ function ReviewPanel({
                               大きく減る前
                             </Badge>
                           )}
+                          {v.reason === "before-session" && (
+                            <Badge
+                              variant="secondary"
+                              className="ml-2 text-[10px]"
+                            >
+                              授業の前
+                            </Badge>
+                          )}
                         </span>
                         <ChevronDown
                           className={`size-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}

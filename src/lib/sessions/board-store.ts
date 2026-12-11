@@ -1,13 +1,24 @@
 import { randomUUID } from "crypto";
-import type { Firestore } from "firebase-admin/firestore";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import type { Session } from "@/lib/types/session";
+import { documentTypeLabel } from "@/lib/documents/kind";
 import {
+  activeBoardItem,
   BOARD_ITEMS_MAX,
   BOARD_STATE_DOC,
   readBoardState,
   toBoardItem,
+  toDocumentBoardItem,
+  type BoardItem,
+  type DocumentBoardMode,
   type SessionBoardState,
 } from "@/lib/sessions/board";
+
+/** 「一緒に直す」書類の項目なら書類の id */
+const editDocumentId = (item: BoardItem) =>
+  item.source.type === "document" && item.source.mode === "edit"
+    ? item.source.documentId
+    : null;
 
 export const boardStateRef = (db: Firestore, sessionId: string) =>
   db.doc(`sessions/${sessionId}/board/${BOARD_STATE_DOC}`);
@@ -63,7 +74,62 @@ async function updateBoard(
       teacherId: session.teacherId ?? "",
       updatedAt: now,
     };
+
+    // 「一緒に直す」書類の印の付け外し（読み込みは書き込みより前に済ませる）
+    const before = activeBoardItem(current);
+    const after = activeBoardItem(written);
+    const leaving =
+      before && before.id !== after?.id ? editDocumentId(before) : null;
+    const entering = after ? editDocumentId(after) : null;
+    const [leaveSnap, enterSnap] = await Promise.all([
+      leaving ? tx.get(db.doc(`documents/${leaving}`)) : null,
+      entering ? tx.get(db.doc(`documents/${entering}`)) : null,
+    ]);
+
     tx.set(ref, written);
+    if (leaving && leaveSnap?.exists && leaving !== entering) {
+      const link = leaveSnap.data()?.boardLink as
+        | { itemId?: string }
+        | undefined;
+      if (link?.itemId === before!.id) {
+        tx.update(leaveSnap.ref, { boardLink: FieldValue.delete() });
+      }
+    }
+    if (entering && after) {
+      if (
+        !enterSnap?.exists ||
+        enterSnap.data()?.userId !== session.studentId
+      ) {
+        throw new BoardError("その書類は見つかりません", 404);
+      }
+      const doc = enterSnap.data() ?? {};
+      const content = typeof doc.content === "string" ? doc.content : "";
+      const rev = typeof doc.contentRev === "number" ? doc.contentRev : 0;
+      const versions = Array.isArray(doc.versions) ? doc.versions : [];
+      const updates: Record<string, unknown> = {
+        boardLink: { sessionId, itemId: after.id, at: now },
+      };
+      // 授業で直す前の本文を版に残す（同じ本文が最後の版なら積まない）
+      if (
+        content.trim() &&
+        versions[versions.length - 1]?.content !== content
+      ) {
+        updates.versions = FieldValue.arrayUnion({
+          id: `v-${Date.now()}-session`,
+          content,
+          wordCount: content.length,
+          createdAt: now,
+          reason: "before-session",
+        });
+      }
+      tx.update(enterSnap.ref, updates);
+      // 写しを今の本文と版にそろえる（前の回の古い写しと版が食い違わないように）
+      tx.set(db.doc(`sessions/${sessionId}/boardTexts/${after.id}`), {
+        text: content,
+        rev,
+        updatedAt: now,
+      });
+    }
     return written;
   });
 }
@@ -89,7 +155,10 @@ export function showPracticeQuestion(
     }
     const prompt = q.title.trim();
     const existing = state.items.find(
-      (i) => i.source.questionId === questionId && i.prompt === prompt
+      (i) =>
+        i.source.type === "practice" &&
+        i.source.questionId === questionId &&
+        i.prompt === prompt
     );
     if (existing) return { ...state, activeItemId: existing.id };
     if (state.items.length >= BOARD_ITEMS_MAX) {
@@ -114,5 +183,48 @@ export function setActiveBoardItem(
       );
     }
     return { ...state, activeItemId: itemId };
+  });
+}
+
+/**
+ * 生徒の書類を生徒の画面に出す。書類の id はここでだけ受け取り、生徒本人の書類か確かめる。
+ * 同じ書類を同じ出し方で出し直したときは、前の項目をもう一度出す。
+ */
+export async function showDocument(
+  db: Firestore,
+  sessionId: string,
+  documentId: string,
+  mode: DocumentBoardMode
+) {
+  const snap = await db.doc(`documents/${documentId}`).get();
+  const doc = snap.data();
+  return updateBoard(db, sessionId, (state, session, now) => {
+    if (!snap.exists || !doc || doc.userId !== session.studentId) {
+      throw new BoardError("その書類は見つかりません", 404);
+    }
+    const existing = state.items.find(
+      (i) =>
+        i.source.type === "document" &&
+        i.source.documentId === documentId &&
+        i.source.mode === mode
+    );
+    if (existing) return { ...state, activeItemId: existing.id };
+    if (state.items.length >= BOARD_ITEMS_MAX) {
+      throw new BoardError("この授業で出せる問題の数を超えました", 400);
+    }
+    const item = toDocumentBoardItem(
+      {
+        id: documentId,
+        label: documentTypeLabel(doc),
+        universityName: doc.universityName,
+        facultyName: doc.facultyName,
+        question: doc.question,
+        targetWordCount: doc.targetWordCount,
+      },
+      mode,
+      randomUUID(),
+      now
+    );
+    return { ...state, items: [...state.items, item], activeItemId: item.id };
   });
 }

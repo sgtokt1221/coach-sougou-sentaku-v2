@@ -10,6 +10,7 @@ import {
   readBoardState,
   readBoardText,
   toBoardItem,
+  toDocumentBoardItem,
 } from "../src/lib/sessions/board";
 
 const full: PracticeQuestion = {
@@ -75,10 +76,34 @@ assert.equal(read.activeItemId, null, "無い問題を出している扱いに�
 assert.deepEqual(readBoardText(undefined), { text: "", rev: 0, updatedAt: "" });
 assert.equal(readBoardText({ text: "a", rev: 1.5 }).rev, 0);
 assert.equal(readBoardText({ text: "a", rev: 3, updatedAt: "x" }).rev, 3);
-assert.equal(boardCharLimit("あなたの考えを600字で述べよ"), 600);
-assert.equal(boardCharLimit("高2の活動で何を感じましたか？"), null);
+assert.equal(boardCharLimit({ prompt: "あなたの考えを600字で述べよ" }), 600);
+assert.equal(boardCharLimit({ prompt: "高2の活動で何を感じましたか？" }), null);
 // 普通の下書きの id（draft_…）と重ならず、Firestore の予約（__）を作らない
 assert.ok(boardDraftId("s1", "i1").startsWith("sb_"));
 assert.ok(!boardDraftId("s1", "i1").includes("__"));
+
+// 書類: 名前・大学と学部・設問・目標字数だけを写す（本文や添削は渡さない）
+const docItem = toDocumentBoardItem(
+  {
+    id: "d1",
+    label: "志望理由書",
+    universityName: "京都大学",
+    facultyName: "法学部",
+    question: "本学部を志望する理由",
+    targetWordCount: 800,
+    ...({ content: "本文の秘密", feedback: "添削の秘密" } as object),
+  },
+  "edit",
+  "b1",
+  "2026-12-11T00:00:00.000Z"
+);
+assert.deepEqual(Object.keys(docItem).sort(), ["charLimit", "createdAt", "id", "kind", "prompt", "source"]);
+assert.ok(!JSON.stringify(docItem).includes("秘密"));
+assert.equal(docItem.prompt, "志望理由書（京都大学 法学部）\n本学部を志望する理由");
+assert.equal(boardCharLimit(docItem), 800);
+const readDoc = readBoardState({ items: [docItem, { ...item }], activeItemId: "b1" });
+assert.equal(readDoc?.items[0].kind, "document");
+assert.deepEqual(readDoc?.items[0].source, { type: "document", documentId: "d1", mode: "edit" });
+assert.equal(readDoc?.items[1].source.type, "practice", "これまでの類題の項目も読める");
 
 console.log("verify-board-item: ok");

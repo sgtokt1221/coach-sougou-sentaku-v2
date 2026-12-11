@@ -32,7 +32,7 @@
 2. 板の土台（問題を出す→生徒に出る、面接は質問だけ）— ルール要。2026-12-11 実装（board/state、出題ごとに新しい id、類題 id は source.questionId）
 3. 生徒が書く→先生に見える — 2026-12-11 実装（正本 essayDrafts/sb_{sid}_{itemId}・整数 rev、写し boardTexts/{itemId}。生徒は API で読み書き、講師は板の GET を3秒ごとに読み直す。boardTexts の購読ルールは講師も書く段階で足す）
 4. 途中の文へのコメント — 2026-12-11 実装（boardComments/{id}、講師だけが書く・取り消す。位置は board-comment.ts の locateAnchor で表示のたびに探す。生徒は引用を押すとその文が選ばれる）
-5. 同時編集・書類の項目 — 小論文の同時編集を 2026-12-11 実装（段階4より先。ユーザー「Google ドキュメントみたいにお互いのが見える」）。書類の項目はまだ
+5. 同時編集・書類の項目 — 小論文の同時編集を 2026-12-11 実装（段階4より先。ユーザー「Google ドキュメントみたいにお互いのが見える」）。書類の項目も 2026-12-11 実装（一緒に直す: 正本は documents.content、writeDocumentContent が boardLink を見て写しも書く。boardLink は出している間だけ・3時間で失効。白紙から書き直す: essayDrafts kind documentRewrite、講師の「書類に反映」で置き換え。どちらも前の本文を版 before-session に残す）
 6. AI コーチ（授業中）・止める・ヒント
 7. 添削に出す・紙の答案を撮る
 8. 判定・報告・まとめ

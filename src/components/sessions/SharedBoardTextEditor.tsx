@@ -328,7 +328,7 @@ export function SharedBoardTextEditor({
     );
   }
 
-  const limit = boardCharLimit(item.prompt);
+  const limit = boardCharLimit(item);
   const inputId = `board-answer-${item.id}`;
 
   return (

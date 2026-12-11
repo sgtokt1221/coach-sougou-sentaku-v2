@@ -7,7 +7,7 @@ import {
   readBoardComment,
   type BoardComment,
 } from "@/lib/sessions/board-comment";
-import { readBoardState } from "@/lib/sessions/board";
+import { isWritableItem, readBoardState } from "@/lib/sessions/board";
 import { BoardError, boardStateRef } from "@/lib/sessions/board-store";
 
 const commentsCol = (db: Firestore, sessionId: string) =>
@@ -47,7 +47,7 @@ export async function addBoardComment(
   const item = readBoardState(
     (await boardStateRef(db, sessionId).get()).data()
   )?.items.find((i) => i.id === itemId);
-  if (!item || item.kind !== "essay") {
+  if (!item || !isWritableItem(item)) {
     throw new BoardError("問題が見つかりません", 404);
   }
   const count = (
