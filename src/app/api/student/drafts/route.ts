@@ -11,7 +11,9 @@ import { adminDb } from "@/lib/firebase/admin";
 const DRAFT_ROLES = ["student", "teacher", "admin", "superadmin"];
 
 const MAX_DRAFT_BYTES = 500_000;
-const KEY_PATTERN = /^[a-zA-Z0-9:_-]{1,160}$/;
+// 「.」も許す（時刻を含むキーがある。断ると端末にだけ残り、黙って別の端末から続けられなくなる）。
+// キーは sha256 にしてから文書 ID にするので、記号は Firestore の ID に入らない
+const KEY_PATTERN = /^[a-zA-Z0-9:._-]{1,160}$/;
 
 function getDraftKey(request: NextRequest, body?: unknown): string | null {
   const fromQuery = new URL(request.url).searchParams.get("key");
