@@ -47,6 +47,49 @@ export interface SessionBoardState {
   activeItemId: string | null;
   items: BoardItem[];
   updatedAt: string;
+  /** 先生が AI コーチを止めた時刻。無ければ動いている。止め忘れても COACH_PAUSE_TTL_MS で動き出す */
+  coachPausedAt?: string;
+}
+
+/** 止め忘れても、ふつうの小論文コーチ・書類コーチがいつまでも使えなくならないように */
+export const COACH_PAUSE_TTL_MS = 3 * 60 * 60 * 1000;
+
+export function isCoachPaused(
+  state: Pick<SessionBoardState, "coachPausedAt"> | null,
+  now = Date.now()
+) {
+  const at = state?.coachPausedAt ? Date.parse(state.coachPausedAt) : NaN;
+  return Number.isFinite(at) && now - at < COACH_PAUSE_TTL_MS;
+}
+
+/** 授業中の AI コーチとのやりとり（生徒の質問と AI の返事）。sessions/{id}/boardCoach/{itemId} */
+export interface BoardCoachMessage {
+  role: "user" | "assistant";
+  content: string;
+  at: string;
+}
+
+export const BOARD_COACH_QUESTION_MAX = 500;
+/** 1つの問題で聞ける回数（費用の歯止め） */
+export const BOARD_COACH_TURNS_MAX = 30;
+
+export function readBoardCoach(data: unknown): BoardCoachMessage[] {
+  const raw = (data as { messages?: unknown } | undefined)?.messages;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((m) =>
+    m &&
+    typeof m === "object" &&
+    (m.role === "user" || m.role === "assistant") &&
+    typeof m.content === "string"
+      ? [
+          {
+            role: m.role as BoardCoachMessage["role"],
+            content: m.content,
+            at: typeof m.at === "string" ? m.at : "",
+          },
+        ]
+      : []
+  );
 }
 
 /** 答案を書ける問題か（面接の質問は口頭で答える） */
@@ -160,6 +203,9 @@ export function readBoardState(data: unknown): SessionBoardState | null {
     activeItemId: active,
     items,
     updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : "",
+    ...(typeof d.coachPausedAt === "string"
+      ? { coachPausedAt: d.coachPausedAt }
+      : {}),
   };
 }
 

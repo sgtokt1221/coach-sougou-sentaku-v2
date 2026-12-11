@@ -228,3 +228,16 @@ export async function showDocument(
     return { ...state, items: [...state.items, item], activeItemId: item.id };
   });
 }
+
+/** 授業中の AI コーチを止める・動かす。止めている間は、ふつうの小論文コーチ・書類コーチも止まる */
+export function setCoachPaused(
+  db: Firestore,
+  sessionId: string,
+  paused: boolean
+) {
+  return updateBoard(db, sessionId, (state, _session, now) => {
+    const { coachPausedAt: _drop, ...rest } = state;
+    void _drop;
+    return paused ? { ...rest, coachPausedAt: now } : rest;
+  });
+}

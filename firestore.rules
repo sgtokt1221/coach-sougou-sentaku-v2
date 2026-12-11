@@ -196,6 +196,16 @@ service cloud.firestore {
         );
         allow write: if false;
       }
+      // 授業中に生徒が AI コーチに聞いたことと返事の写し。読める人は板と同じ。書くのはサーバーだけ。
+      // 先生へのヒントはここに置かない（teacherOnly）
+      match /boardCoach/{itemId} {
+        allow read: if request.auth != null && (
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.studentId == request.auth.uid ||
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.teacherId == request.auth.uid ||
+          isSuperAdmin()
+        );
+        allow write: if false;
+      }
     }
 
     // ビデオ通話: 参加者のみ読める。書き込みはサーバー(Admin SDK)だけ。

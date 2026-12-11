@@ -4,6 +4,7 @@ import {
   BoardError,
   loadBoard,
   setActiveBoardItem,
+  setCoachPaused,
   showDocument,
   showPracticeQuestion,
 } from "@/lib/sessions/board-store";
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 /**
  * POST — 生徒の画面を変える。
  * body: { action: "show", questionId } | { action: "showDocument", documentId, mode }
- *   | { action: "applyRewrite", itemId } | { action: "activate", itemId } | { action: "hide" }
+ *   | { action: "applyRewrite", itemId } | { action: "coachPause", paused } | { action: "activate", itemId } | { action: "hide" }
  */
 export async function POST(request: NextRequest, { params }: Params) {
   const g = await guard(request, params);
@@ -88,6 +89,11 @@ export async function POST(request: NextRequest, { params }: Params) {
     ) {
       return NextResponse.json({
         board: await showDocument(g.db, g.id, body.documentId, body.mode),
+      });
+    }
+    if (body?.action === "coachPause" && typeof body.paused === "boolean") {
+      return NextResponse.json({
+        board: await setCoachPaused(g.db, g.id, body.paused),
       });
     }
     if (body?.action === "applyRewrite" && typeof body.itemId === "string") {

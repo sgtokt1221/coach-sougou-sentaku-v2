@@ -5,6 +5,10 @@ import {
   type QuestionSourceIds,
 } from "@/lib/essay/lecture-info";
 import { requireRole } from "@/lib/api/auth";
+import {
+  COACH_PAUSED_MESSAGE,
+  coachPausedForStudent,
+} from "@/lib/sessions/board-coach-store";
 import { recordAiTrace } from "@/lib/ai/trace";
 import { stripMarkdown } from "@/lib/ai/plain-text";
 import {
@@ -165,10 +169,12 @@ export async function GET(request: NextRequest) {
       .collection(`users/${uid}/essayCoachThreads`)
       .where("topic", "==", topic)
       .get();
-    if (snap.empty) return NextResponse.json({ thread: null });
+    // 授業中の AI コーチの会話（sessionId 付き）は、ふつうのコーチの続きにしない
+    const docs = snap.docs.filter((d) => !d.data().sessionId);
+    if (docs.length === 0) return NextResponse.json({ thread: null });
 
     // updatedAt は ISO 文字列で入っている（CLAUDE.md の日付形式）
-    const latest = snap.docs
+    const latest = docs
       .map((d) => ({ id: d.id, data: d.data() as CoachThread }))
       .sort((a, b) =>
         String(b.data.updatedAt ?? "").localeCompare(
@@ -219,6 +225,10 @@ export async function POST(request: NextRequest) {
   const { adminDb } = await import("@/lib/firebase/admin");
   if (!adminDb) {
     return NextResponse.json({ error: "サーバー設定エラー" }, { status: 500 });
+  }
+  // 授業中に先生が AI コーチを止めていたら、ふつうのコーチも止める
+  if (await coachPausedForStudent(adminDb, uid)) {
+    return NextResponse.json({ error: COACH_PAUSED_MESSAGE }, { status: 403 });
   }
 
   const draft = truncateDraft(body.draft ?? "");

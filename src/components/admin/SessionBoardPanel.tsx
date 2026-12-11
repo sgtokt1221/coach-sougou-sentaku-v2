@@ -5,6 +5,7 @@ import { Loader2, MonitorUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SharedBoardTextEditor } from "@/components/sessions/SharedBoardTextEditor";
+import { TeacherBoardCoach } from "@/components/sessions/BoardCoach";
 import { authFetch } from "@/lib/api/client";
 import { useAuthSWR } from "@/lib/api/swr";
 import {
@@ -12,6 +13,7 @@ import {
   boardCharLimit,
   boardItemLabel,
   DOCUMENT_MODE_LABELS,
+  isCoachPaused,
   isWritableItem,
   type DocumentBoardMode,
   type BoardItem,
@@ -263,6 +265,19 @@ export function SessionBoardPanel({
                       label={shown.kind === "document" ? "本文" : "生徒の答案"}
                     />
                     {applyControl(shown)}
+                    <TeacherBoardCoach
+                      key={`coach-${shown.id}`}
+                      sessionId={sessionId}
+                      itemId={shown.id}
+                      paused={isCoachPaused(board)}
+                      pauseBusy={busy === "coachPause"}
+                      onTogglePause={() =>
+                        void send("coachPause", {
+                          action: "coachPause",
+                          paused: !isCoachPaused(board),
+                        })
+                      }
+                    />
                   </div>
                 )}
               </div>

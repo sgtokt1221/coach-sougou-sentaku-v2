@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import {
+  COACH_PAUSED_MESSAGE,
+  coachPausedForStudent,
+} from "@/lib/sessions/board-coach-store";
 import { requireFeature } from "@/lib/api/subscription";
 import {
   buildDocumentSectionCoachSystemPrompt,
@@ -42,6 +46,13 @@ export async function POST(request: NextRequest) {
   const auth = await requireRole(request, ["student", "admin", "superadmin"]);
   if (auth instanceof NextResponse) return auth;
   const { uid } = auth;
+  // 授業中に先生が AI コーチを止めていたら、書類のコーチも止める（生徒だけ）
+  if (auth.role === "student") {
+    const { adminDb } = await import("@/lib/firebase/admin");
+    if (adminDb && (await coachPausedForStudent(adminDb, uid))) {
+      return NextResponse.json({ error: COACH_PAUSED_MESSAGE }, { status: 403 });
+    }
+  }
 
   const body = (await request
     .json()

@@ -6,6 +6,9 @@ import assert from "node:assert/strict";
 import type { PracticeQuestion } from "../src/lib/types/growth-report";
 import {
   boardCharLimit,
+  COACH_PAUSE_TTL_MS,
+  isCoachPaused,
+  readBoardCoach,
   boardDraftId,
   readBoardState,
   readBoardText,
@@ -105,5 +108,18 @@ const readDoc = readBoardState({ items: [docItem, { ...item }], activeItemId: "b
 assert.equal(readDoc?.items[0].kind, "document");
 assert.deepEqual(readDoc?.items[0].source, { type: "document", documentId: "d1", mode: "edit" });
 assert.equal(readDoc?.items[1].source.type, "practice", "これまでの類題の項目も読める");
+
+// AI コーチを止めた印: 写しに残り、3時間で切れる。おかしな値は止めていない扱い
+const pausedAt = "2026-12-11T10:00:00.000Z";
+const paused = readBoardState({ items: [], activeItemId: null, coachPausedAt: pausedAt });
+assert.equal(paused?.coachPausedAt, pausedAt);
+assert.ok(isCoachPaused(paused, Date.parse(pausedAt) + 60_000));
+assert.ok(!isCoachPaused(paused, Date.parse(pausedAt) + COACH_PAUSE_TTL_MS + 1));
+assert.ok(!isCoachPaused(readBoardState({ items: [], coachPausedAt: 123 })));
+assert.ok(!isCoachPaused(null));
+assert.deepEqual(
+  readBoardCoach({ messages: [{ role: "user", content: "a", at: "t" }, { role: "system", content: "x" }, "bad"] }),
+  [{ role: "user", content: "a", at: "t" }]
+);
 
 console.log("verify-board-item: ok");

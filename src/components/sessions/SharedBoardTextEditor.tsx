@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MutableRefObject,
 } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { Loader2 } from "lucide-react";
@@ -56,6 +57,7 @@ export function SharedBoardTextEditor({
   role,
   label,
   commentsUrl,
+  flushRef,
 }: {
   sessionId: string;
   item: BoardItem;
@@ -65,6 +67,8 @@ export function SharedBoardTextEditor({
   label: string;
   /** 答案へのコメントの API（生徒用は読むだけ） */
   commentsUrl: string;
+  /** 外から書きかけを送り切るとき（AI コーチに聞く前など）に呼ぶ */
+  flushRef?: MutableRefObject<(() => Promise<void>) | null>;
 }) {
   const [text, setText] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -159,6 +163,14 @@ export function SharedBoardTextEditor({
     // 送っている間に打った分（そのときの予約は送信中で空振りしている）
     if (!failed && sync.dirty && !sync.isComposing) scheduleRef.current();
   }, []);
+
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = () => runFlush(true);
+    return () => {
+      flushRef.current = null;
+    };
+  }, [flushRef, runFlush]);
 
   const schedule = useCallback(() => {
     const now = Date.now();
