@@ -3,7 +3,8 @@
 import { STUDENTS_LIST_KEY } from "@/lib/admin/student-list-key";
 import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 import { useAuthSWR } from "@/lib/api/swr";
@@ -21,18 +22,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import LessonCreateSheet, { type LessonCreateInitial } from "@/components/admin/LessonCreateSheet";
+import { todayJst } from "@/lib/sessions/schedule";
 import SessionCalendar from "@/components/admin/SessionCalendar";
 import UnplacedStudentsSidebar from "@/components/admin/UnplacedStudentsSidebar";
 import AdminSessionList from "@/components/admin/AdminSessionList";
 import RecurringMasterPanel from "@/components/admin/RecurringMasterPanel";
-import {
-  SESSION_KIND_LABELS,
-  SESSION_KIND_DESCRIPTIONS,
-  SESSION_KIND_CREATE_OPTIONS,
-  kindToTypeResearch,
-} from "@/lib/types/session";
-import type { Session, SessionType, SessionKind } from "@/lib/types/session";
-import type { StudentListItem } from "@/lib/types/admin";
+import type { Session } from "@/lib/types/session";
+import type { StudentListItem, TeacherListItem } from "@/lib/types/admin";
 
 // 指定日のローカル(=日本時間)0時を返すヘルパー。カレンダーは本日起点で表示する。
 function startOfDay(d: Date): Date {
@@ -69,18 +66,12 @@ type SessionTab = "schedule" | "list" | "master";
 
 export default function AdminSessionsPage() {
   const { user } = useAuth();
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<SessionTab>("schedule");
   const [weekStart, setWeekStart] = useState<Date>(startOfDay(new Date()));
   const [pickerSession, setPickerSession] = useState<Session | null>(null);
-  // セッション作成モーダル（空き枠クリック＝生徒選択式 / D&Dドロップ＝生徒固定）。
-  // fixedStudent があれば D&D 由来で生徒は固定表示、無ければ select で選ぶ。
-  const [addDialog, setAddDialog] = useState<{
-    date: string;
-    time: string;
-    fixedStudent?: { uid: string; name: string };
-  } | null>(null);
-  const [formStudentId, setFormStudentId] = useState("");
-  const [formKind, setFormKind] = useState<SessionKind>("general");
+  // 「授業を入れる」（空き枠＝日時つき / 生徒のドロップ＝生徒つき / ボタン＝何も決めずに）
+  const [createInitial, setCreateInitial] = useState<LessonCreateInitial | null>(null);
 
   // 週の範囲を計算
   const weekEnd = useMemo(() => {
@@ -108,6 +99,8 @@ export default function AdminSessionsPage() {
     ? unplacedData
     : unplacedData?.students ?? [];
   const { data: teachers = [], error: teachersError } = useAuthSWR<Teacher[]>('/api/admin/teachers/all');
+  // 授業の講師に選べる人（同じ塾の講師と管理者）
+  const { data: lessonStaff = [] } = useAuthSWR<TeacherListItem[]>('/api/admin/teachers/all?withAdmins=1');
   const { data: availabilityData = {}, error: availabilityError } = useAuthSWR('/api/admin/schedule/availability');
 
   // 週範囲内のセッションをフィルタリング
@@ -157,50 +150,18 @@ export default function AdminSessionsPage() {
     return `${startStr} - ${endStr}`;
   };
 
-  // セッション作成の共通処理（D&Dドロップ／空き枠からの直接追加 共通）。
-  // 生徒の指定方法が違うだけで、作成内容・後続の講師選択ポップオーバーは同一。
-  const createSessionAt = async (
-    studentId: string,
-    studentName: string,
-    date: string,
-    time: string,
-    type: SessionType,
-    isResearch: boolean,
-  ) => {
-    try {
-      const response = await authFetch('/api/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type,
-          isResearch,
-          studentId,
-          studentName,
-          teacherId: '',
-          teacherName: '',
-          scheduledAt: `${date}T${time}:00`,
-        }),
-      });
-      if (!response.ok) {
-        throw new Error('セッションの作成に失敗しました');
-      }
-      const newSession = await response.json();
-      // SWRデータを更新（未配置一覧も再取得して配置済みカードを消す）
-      await Promise.all([mutateSessions(), mutateUnplaced()]);
-      // 作成されたセッションの講師選択ポップオーバーを表示
-      setPickerSession(newSession);
-    } catch (error) {
-      console.error('セッション作成エラー:', error);
-      // TODO: トースト通知でエラーを表示
-    }
+  // ドロップハンドラー（未配置カードを枠にドロップ）。生徒と日時を入れた状態で開く。
+  const handleDropStudent = (studentId: string, date: string, time: string) => {
+    setCreateInitial({ date, time, studentId });
   };
 
-  // ドロップハンドラー（未配置カードを枠にドロップ）。即作成せず、生徒固定で作成モーダルを開く。
-  const handleDropStudent = (studentId: string, date: string, time: string) => {
-    const studentData = unplacedStudents.find(s => s.uid === studentId);
-    if (!studentData) return;
-    setAddDialog({ date, time, fixedStudent: { uid: studentId, name: studentData.displayName } });
-    setFormKind("general");
+  const handleCreated = async (session: Session, goPrep: boolean) => {
+    setCreateInitial(null);
+    if (goPrep) {
+      router.push(`/admin/sessions/${session.id}`);
+      return;
+    }
+    await Promise.all([mutateSessions(), mutateUnplaced()]);
   };
 
   // セッション移動ハンドラー（D&Dで別の時間帯に移動）
@@ -328,7 +289,8 @@ export default function AdminSessionsPage() {
       <PageHeader
         title="セッション管理"
         actions={
-          isSchedule ? (
+          <div className="flex items-center gap-2">
+          {isSchedule ? (
             // 週ナビゲーションはPCのカレンダー操作用。モバイルは一覧表示のため非表示。
             <div className="hidden items-center gap-2 lg:flex">
               <Button variant="outline" size="sm" onClick={goToPreviousWeek}>
@@ -342,7 +304,12 @@ export default function AdminSessionsPage() {
               </Button>
               <div className="ml-2 text-sm font-medium">{formatWeekRange()}</div>
             </div>
-          ) : undefined
+          ) : null}
+            <Button size="sm" onClick={() => setCreateInitial({ date: todayJst() })}>
+              <Plus className="size-4" />
+              授業を入れる
+            </Button>
+          </div>
         }
       />
 
@@ -374,29 +341,13 @@ export default function AdminSessionsPage() {
                 onRemoveSession={handleRemoveSession}
                 onResizeSession={handleResizeSession}
                 onClickSession={handleSessionClick}
-                onClickEmptySlot={(date, time) => {
-                  setAddDialog({ date, time });
-                  setFormStudentId("");
-                  setFormKind("general");
-                }}
+                onClickEmptySlot={(date, time) => setCreateInitial({ date, time })}
               />
             </div>
             <div className="lg:hidden">
-              <p className="mb-3 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-                カレンダー編集はPCでご利用ください。スマホでは一覧を表示します。
-              </p>
               <AdminSessionList
                 sessions={allSessions}
-                onAddClick={() => {
-                  // モバイル簡易追加: 今日・既定時刻(10:00)で作成モーダルを開く（講師/種別/生徒はモーダルで選択）。
-                  const now = new Date();
-                  const today = `${now.getFullYear()}-${(now.getMonth() + 1)
-                    .toString()
-                    .padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
-                  setAddDialog({ date: today, time: "10:00" });
-                  setFormStudentId("");
-                  setFormKind("general");
-                }}
+                onAddClick={() => setCreateInitial({ date: todayJst() })}
               />
             </div>
           </div>
@@ -473,89 +424,15 @@ export default function AdminSessionsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* セッション作成ダイアログ（空き枠クリック＝生徒選択 / D&Dドロップ＝生徒固定）。講師は作成後に選択 */}
-      <Dialog
-        open={addDialog !== null}
-        onOpenChange={(open) => {
-          if (!open) setAddDialog(null);
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>予定を追加</DialogTitle>
-            <DialogDescription>
-              {addDialog
-                ? `${addDialog.date} ${addDialog.time} に予定を作成します（講師は作成後に選択）。`
-                : null}
-            </DialogDescription>
-          </DialogHeader>
-          {addDialog && (
-            <DialogBody className="space-y-4">
-              {/* 生徒: D&D由来は固定表示、クリック由来は選択 */}
-              {addDialog.fixedStudent ? (
-                <div className="rounded-md border bg-gray-50 px-3 py-2 text-sm">
-                  生徒: <span className="font-medium">{addDialog.fixedStudent.name}</span>
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">生徒</label>
-                  <select
-                    className="w-full rounded-md border px-3 py-2 text-sm"
-                    value={formStudentId}
-                    onChange={(e) => setFormStudentId(e.target.value)}
-                  >
-                    <option value="">-- 生徒を選択 --</option>
-                    {coachStudents.map((s) => (
-                      <option key={s.uid} value={s.uid}>
-                        {s.displayName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {/* 種別（面談 / 模擬面接 / 探究授業。group_review はカレンダーからは作成しない） */}
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">種別</label>
-                <select
-                  className="w-full rounded-md border px-3 py-2 text-sm"
-                  value={formKind}
-                  onChange={(e) => setFormKind(e.target.value as SessionKind)}
-                >
-                  {SESSION_KIND_CREATE_OPTIONS.map((k) => (
-                    <option key={k} value={k}>
-                      {SESSION_KIND_LABELS[k]}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-muted-foreground">{SESSION_KIND_DESCRIPTIONS[formKind]}</p>
-              </div>
-            </DialogBody>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAddDialog(null)}>
-              キャンセル
-            </Button>
-            <Button
-              disabled={!addDialog?.fixedStudent && !formStudentId}
-              onClick={() => {
-                if (!addDialog) return;
-                const dialog = addDialog;
-                const studentId = dialog.fixedStudent?.uid ?? formStudentId;
-                const studentName =
-                  dialog.fixedStudent?.name ??
-                  coachStudents.find((x) => x.uid === formStudentId)?.displayName;
-                if (!studentId || !studentName) return;
-                setAddDialog(null);
-                const { type, isResearch } = kindToTypeResearch(formKind);
-                void createSessionAt(studentId, studentName, dialog.date, dialog.time, type, isResearch);
-              }}
-            >
-              追加
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <LessonCreateSheet
+        open={createInitial !== null}
+        initial={createInitial}
+        onClose={() => setCreateInitial(null)}
+        onCreated={(session, goPrep) => void handleCreated(session, goPrep)}
+        students={coachStudents}
+        staff={lessonStaff}
+        sessions={allSessions}
+      />
     </div>
   );
 }
