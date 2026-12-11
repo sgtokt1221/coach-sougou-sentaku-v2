@@ -40,6 +40,8 @@ import {
 export interface LessonCreateInitial {
   date?: string;
   time?: string;
+  /** 表でなぞった長さ（分） */
+  duration?: number;
   studentId?: string;
 }
 
@@ -128,6 +130,7 @@ export default function LessonCreateSheet({
     const next = { ...form };
     if (initial.date) next.date = initial.date;
     if (initial.time !== undefined) next.time = initial.time;
+    if (initial.duration) next.duration = initial.duration;
     if (initial.studentId && initial.studentId !== form.studentId) {
       next.studentId = initial.studentId;
       next.teacherId = defaultTeacherFor(initial.studentId);
@@ -323,7 +326,7 @@ export default function LessonCreateSheet({
             <div className="space-y-1.5">
               <span className={fieldLabel}>長さ</span>
               <div className="flex gap-1.5">
-                {DURATIONS.map((n) => (
+                {(DURATIONS.includes(form.duration) ? DURATIONS : [...DURATIONS, form.duration].sort((x, y) => x - y)).map((n) => (
                   <button
                     key={n}
                     type="button"

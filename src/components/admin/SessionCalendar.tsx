@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapPin, Plus, Video } from "lucide-react";
+import { MapPin, Video } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { addDays, splitScheduledAt } from "@/lib/sessions/schedule";
 import type { Session } from "@/lib/types/session";
@@ -9,9 +9,13 @@ import { lessonTimeRange, lessonTone } from "@/components/admin/lesson-ui";
 
 /** 1時間の高さ（px）。30分のます目はこの半分 */
 const HOUR_PX = 64;
+const SLOT_MIN = 30;
+const SLOT_PX = HOUR_PX / 2;
 const DEFAULT_FROM = 10;
 const DEFAULT_TO = 22;
 const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
+/** これ以上動いたら「つまんで動かす」。それより小さければ押しただけ */
+const DRAG_THRESHOLD_PX = 4;
 
 interface Props {
   /** 週の月曜（YYYY-MM-DD） */
@@ -21,8 +25,10 @@ interface Props {
   /** この週の回 */
   sessions: Session[];
   onClickSession: (session: Session) => void;
-  onClickEmptySlot: (date: string, time: string) => void;
-  onMoveSession: (session: Session, date: string, time: string) => void;
+  /** 空いた所を押す・なぞる。長さ（分）は押しただけなら 60 */
+  onClickEmptySlot: (date: string, time: string, duration: number) => void;
+  /** 保存して表を読み直すまで待つ */
+  onMoveSession: (session: Session, date: string, time: string) => Promise<unknown>;
   /** 保存して表を読み直すまで待つ */
   onResizeSession: (session: Session, duration: number) => Promise<unknown>;
 }
@@ -36,9 +42,26 @@ function hhmm(min: number): string {
   return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 }
 
+/** マウスでの操作（なぞって入れる・つまんで動かす・下端で長さ） */
+type Op =
+  | { kind: "create"; dayIndex: number; anchor: number; cur: number }
+  | {
+      kind: "move";
+      session: Session;
+      grab: number; // つまんだ位置と回のはじまりの差（分）
+      startX: number;
+      startY: number;
+      moved: boolean;
+      dayIndex: number;
+      start: number;
+    }
+  | { kind: "resize"; session: Session; startY: number; from: number; preview: number; max: number };
+
 /**
  * 授業の予定の週の表（月曜始まり）。10〜22時を出し、外に回がある週だけ広げる。
- * 空いたます目を押すと「授業を入れる」、回を押すと「予定を直す」。回はつまんで動かし、下端で長さを変える。
+ * Apple カレンダーのように、空いた所をなぞると その長さで「授業を入れる」、回はつまんで別の日時へ、
+ * 下端をつまんで長さを変える。押しただけなら「授業を入れる」（60分）／「予定を直す」。
+ * タッチは押すだけ（なぞるとスクロールと取り合うため）。
  */
 export default function SessionCalendar({
   weekStart,
@@ -111,17 +134,124 @@ export default function SessionCalendar({
   );
   const hours = Array.from({ length: toHour - fromHour }, (_, i) => fromHour + i);
   const bodyHeight = hours.length * HOUR_PX;
-  const topOf = (min: number) => ((min - fromHour * 60) / 60) * HOUR_PX;
+  const fromMin = fromHour * 60;
+  const toMin = toHour * 60;
+  const topOf = (min: number) => ((min - fromMin) / 60) * HOUR_PX;
 
-  const [dragOver, setDragOver] = useState<string | null>(null);
-  const [resize, setResize] = useState<{
-    id: string;
-    startY: number;
-    startDuration: number;
-    preview: number;
-    max: number;
-  } | null>(null);
-  const resizingRef = useRef(false);
+  const [op, setOp] = useState<Op | null>(null);
+  // 保存が終わって表が読み直されるまで、動かした先・長さの見た目を残す（先に戻すと一瞬元の場所に戻る）
+  const [pending, setPending] = useState<{ id: string; dayIndex: number; start: number; duration: number } | null>(null);
+  // マウスで操作した直後の click を無視する（押して離すと click も来る）
+  const swallowClickRef = useRef(false);
+  const colRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+  /** 画面の座標 → 曜日の列とます目のはじまり（分） */
+  function locate(clientX: number, clientY: number): { dayIndex: number; min: number } | null {
+    const cols = colRefs.current;
+    let dayIndex = -1;
+    let rect: DOMRect | null = null;
+    for (let i = 0; i < cols.length; i++) {
+      const r = cols[i]?.getBoundingClientRect();
+      if (!r) continue;
+      if (clientX >= r.left && clientX < r.right) {
+        dayIndex = i;
+        rect = r;
+        break;
+      }
+    }
+    if (dayIndex < 0 || !rect) {
+      // 列の外へ出たら一番近い端の列
+      const first = cols[0]?.getBoundingClientRect();
+      const last = cols[cols.length - 1]?.getBoundingClientRect();
+      if (!first || !last) return null;
+      dayIndex = clientX < first.left ? 0 : cols.length - 1;
+      rect = clientX < first.left ? first : last;
+    }
+    const slot = Math.floor((clientY - rect.top) / SLOT_PX);
+    const min = fromMin + Math.max(0, Math.min(slot, (toMin - fromMin) / SLOT_MIN - 1)) * SLOT_MIN;
+    return { dayIndex, min };
+  }
+
+  // 操作中は画面全体でポインターを追う（列の外へ出ても続ける）
+  const opRef = useRef(op);
+  useEffect(() => {
+    opRef.current = op;
+  });
+  const active = op !== null;
+  useEffect(() => {
+    if (!active) return;
+    const onMove = (e: PointerEvent) => {
+      const cur = opRef.current;
+      if (!cur) return;
+      if (cur.kind === "create") {
+        const at = locate(e.clientX, e.clientY);
+        if (at && at.min !== cur.cur) setOp({ ...cur, cur: at.min });
+      } else if (cur.kind === "move") {
+        const far =
+          Math.abs(e.clientX - cur.startX) > DRAG_THRESHOLD_PX ||
+          Math.abs(e.clientY - cur.startY) > DRAG_THRESHOLD_PX;
+        if (!cur.moved && !far) return;
+        const at = locate(e.clientX, e.clientY);
+        if (!at) return;
+        const duration = cur.session.duration ?? 60;
+        const start = Math.max(fromMin, Math.min(at.min - cur.grab, toMin - Math.min(duration, toMin - fromMin)));
+        if (!cur.moved || start !== cur.start || at.dayIndex !== cur.dayIndex) {
+          setOp({ ...cur, moved: true, start, dayIndex: at.dayIndex });
+        }
+      } else {
+        const steps = Math.round((e.clientY - cur.startY) / SLOT_PX);
+        const preview = Math.min(Math.max(SLOT_MIN, cur.from + steps * SLOT_MIN), cur.max);
+        if (preview !== cur.preview) setOp({ ...cur, preview });
+      }
+    };
+    const onUp = () => {
+      const cur = opRef.current;
+      setOp(null);
+      if (!cur) return;
+      if (cur.kind === "create") {
+        const start = Math.min(cur.anchor, cur.cur);
+        const end = Math.max(cur.anchor, cur.cur) + SLOT_MIN;
+        // 1ます押しただけなら 60 分（前になぞった長さを残さない）
+        onClickEmptySlot(days[cur.dayIndex], hhmm(start), end - start > SLOT_MIN ? end - start : 60);
+      } else if (cur.kind === "move") {
+        if (!cur.moved) {
+          onClickSession(cur.session);
+          return;
+        }
+        const d = splitScheduledAt(cur.session.scheduledAt);
+        const same = d && d.date === days[cur.dayIndex] && minutesOf(d.time) === cur.start;
+        if (same) return;
+        const id = cur.session.id;
+        setPending({ id, dayIndex: cur.dayIndex, start: cur.start, duration: cur.session.duration ?? 60 });
+        void onMoveSession(cur.session, days[cur.dayIndex], hhmm(cur.start)).finally(() =>
+          setPending((p) => (p?.id === id ? null : p))
+        );
+      } else if (cur.preview !== cur.from) {
+        const pos = placed.find((p) => p.session.id === cur.session.id);
+        const id = cur.session.id;
+        if (pos) setPending({ id, dayIndex: pos.dayIndex, start: pos.start, duration: cur.preview });
+        void onResizeSession(cur.session, cur.preview).finally(() =>
+          setPending((p) => (p?.id === id ? null : p))
+        );
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOp(null);
+    };
+    const onCancel = () => setOp(null);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey);
+    };
+    // 操作の始まりと終わりだけで付け外しする（中身は opRef で読む）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -131,13 +261,29 @@ export default function SessionCalendar({
   const nowJst = new Date(now + 9 * 3600_000);
   const nowMin = nowJst.getUTCHours() * 60 + nowJst.getUTCMinutes();
   const todayIndex = days.indexOf(today);
-  const showNow = todayIndex >= 0 && nowMin >= fromHour * 60 && nowMin < toHour * 60;
+  const showNow = todayIndex >= 0 && nowMin >= fromMin && nowMin < toMin;
 
-  const slots = Array.from({ length: hours.length * 2 }, (_, i) => fromHour * 60 + i * 30);
+  const slots = Array.from({ length: hours.length * 2 }, (_, i) => fromMin + i * SLOT_MIN);
+
+  /** 回の今の見た目（動かしている途中・保存待ちはそちらを出す） */
+  function shownPos(p: (typeof placed)[number]) {
+    if (op?.kind === "move" && op.moved && op.session.id === p.session.id) {
+      return { dayIndex: op.dayIndex, start: op.start, duration: p.session.duration ?? 60, lifted: true };
+    }
+    if (op?.kind === "resize" && op.session.id === p.session.id) {
+      return { dayIndex: p.dayIndex, start: p.start, duration: op.preview, lifted: true };
+    }
+    if (pending?.id === p.session.id) {
+      return { dayIndex: pending.dayIndex, start: pending.start, duration: pending.duration, lifted: false };
+    }
+    return { dayIndex: p.dayIndex, start: p.start, duration: p.session.duration ?? 60, lifted: false };
+  }
+
+  const isMouse = (e: React.PointerEvent) => e.pointerType === "mouse" && e.button === 0;
 
   return (
     // 横にも縦にもページの側（外の箱）で送る。ここで overflow を付けると見出しが貼り付かない
-    <div>
+    <div className={cn(op && "select-none", op?.kind === "move" && op.moved && "cursor-grabbing")}>
       <div className="grid min-w-[56rem] grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]">
         <div className="bg-card sticky top-0 z-30" />
         {days.map((d, i) => {
@@ -170,72 +316,100 @@ export default function SessionCalendar({
         {days.map((d, dayIndex) => (
           <div
             key={d}
+            ref={(el) => {
+              colRefs.current[dayIndex] = el;
+            }}
             className={cn("relative isolate border-t border-l", d === today && "bg-primary/[0.03]")}
             style={{ height: bodyHeight }}
           >
             {slots.map((min) => {
-              const key = `${d}-${min}`;
               const time = hhmm(min);
               return (
                 <button
-                  key={key}
+                  key={min}
                   type="button"
                   aria-label={`${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日 ${time}に授業を入れる`}
                   data-slot-time={`${d}T${time}`}
                   className={cn(
-                    "group/slot absolute inset-x-0 flex items-center justify-center",
-                    min % 60 === 0 ? "border-t" : "border-t border-dashed border-border/50",
-                    dragOver === key && "bg-primary/15"
+                    "absolute inset-x-0 cursor-default hover:bg-primary/5",
+                    min % 60 === 0 ? "border-t" : "border-t border-dashed border-border/50"
                   )}
-                  style={{ top: topOf(min), height: HOUR_PX / 2 }}
-                  onClick={() => onClickEmptySlot(d, time)}
-                  onDragOver={(e) => {
+                  style={{ top: topOf(min), height: SLOT_PX }}
+                  onPointerDown={(e) => {
+                    if (!isMouse(e)) return;
                     e.preventDefault();
-                    setDragOver(key);
+                    swallowClickRef.current = true;
+                    setOp({ kind: "create", dayIndex, anchor: min, cur: min });
                   }}
-                  onDragLeave={() => setDragOver(null)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDragOver(null);
-                    const id = e.dataTransfer.getData("sessionId");
-                    const s = sessions.find((x) => x.id === id);
-                    if (s) onMoveSession(s, d, time);
+                  onClick={() => {
+                    // マウスはなぞりの終わりで開く。タッチ・キーボードはここで開く
+                    if (swallowClickRef.current) {
+                      swallowClickRef.current = false;
+                      return;
+                    }
+                    onClickEmptySlot(d, time, 60);
                   }}
-                >
-                  <span className="text-primary hidden items-center gap-1 text-xs font-bold group-hover/slot:flex">
-                    <Plus className="size-3.5" />
-                    {time}
-                  </span>
-                </button>
+                />
               );
             })}
 
+            {/* なぞっている範囲 */}
+            {op?.kind === "create" && op.dayIndex === dayIndex && (() => {
+              const start = Math.min(op.anchor, op.cur);
+              const end = Math.max(op.anchor, op.cur) + SLOT_MIN;
+              return (
+                <div
+                  className="border-primary bg-primary/10 text-primary pointer-events-none absolute inset-x-1 z-20 flex items-start rounded-[10px] border-2 border-dashed px-2 py-1 text-sm font-bold"
+                  style={{ top: topOf(start) + 1, height: ((end - start) / 60) * HOUR_PX - 3 }}
+                >
+                  {hhmm(start)}〜{hhmm(end)}
+                </div>
+              );
+            })()}
+
             {placed
-              .filter((p) => p.dayIndex === dayIndex)
-              .map(({ session: s, start }) => {
-                const duration = resize?.id === s.id ? resize.preview : s.duration ?? 60;
+              .filter((p) => shownPos(p).dayIndex === dayIndex)
+              .map((p) => {
+                const s = p.session;
+                const pos = shownPos(p);
+                const duration = pos.duration;
                 const tone = lessonTone(s);
                 const cancelled = s.status === "cancelled";
                 const scheduled = s.status === "scheduled";
                 const noTeacher = !s.teacherId && s.type !== "group_review";
                 const FormatIcon = s.format === "online" ? Video : MapPin;
-                const lane = lanes.get(s.id) ?? { lane: 0, of: 1 };
+                // 動かしている途中は列の幅いっぱいで出す（並びの計算は元の場所のもの）
+                const lane = pos.lifted || pending?.id === s.id ? { lane: 0, of: 1 } : lanes.get(s.id) ?? { lane: 0, of: 1 };
+                const shown = { ...s, scheduledAt: `${days[pos.dayIndex]}T${hhmm(pos.start)}:00`, duration };
                 return (
                   <div
                     key={s.id}
                     role="button"
                     tabIndex={0}
-                    draggable
                     data-session-id={s.id}
-                    onDragStart={(e) => {
-                      if (resizingRef.current) {
-                        e.preventDefault();
+                    onPointerDown={(e) => {
+                      if (!isMouse(e)) return;
+                      e.preventDefault();
+                      swallowClickRef.current = true;
+                      const at = locate(e.clientX, e.clientY);
+                      setOp({
+                        kind: "move",
+                        session: s,
+                        grab: at ? Math.max(0, at.min - p.start) : 0,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        moved: false,
+                        dayIndex: p.dayIndex,
+                        start: p.start,
+                      });
+                    }}
+                    onClick={() => {
+                      if (swallowClickRef.current) {
+                        swallowClickRef.current = false;
                         return;
                       }
-                      e.dataTransfer.setData("sessionId", s.id);
-                      e.dataTransfer.effectAllowed = "move";
+                      onClickSession(s);
                     }}
-                    onClick={() => onClickSession(s)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
@@ -243,11 +417,12 @@ export default function SessionCalendar({
                       }
                     }}
                     className={cn(
-                      "group absolute z-10 flex cursor-pointer flex-col gap-px overflow-hidden rounded-[10px] px-2 py-1 leading-[1.35]",
-                      cancelled ? "bg-muted text-muted-foreground" : tone.bg
+                      "group absolute z-10 flex cursor-grab flex-col gap-px overflow-hidden rounded-[10px] px-2 py-1 leading-[1.35]",
+                      cancelled ? "bg-muted text-muted-foreground" : tone.bg,
+                      pos.lifted && "z-30 shadow-lg ring-2 ring-primary/40"
                     )}
                     style={{
-                      top: topOf(start) + 1,
+                      top: topOf(pos.start) + 1,
                       height: (duration / 60) * HOUR_PX - 3,
                       left: `calc(${(lane.lane / lane.of) * 100}% + 4px)`,
                       width: `calc(${100 / lane.of}% - 8px)`,
@@ -263,7 +438,7 @@ export default function SessionCalendar({
                           aria-label={s.format === "online" ? "オンライン" : "対面"}
                         />
                       )}
-                      {duration === 60 ? lessonTimeRange(s).split("〜")[0] : lessonTimeRange({ ...s, duration })}
+                      {duration === 60 ? lessonTimeRange(shown).split("〜")[0] : lessonTimeRange(shown)}
                       {s.teacherName ? ` ${s.teacherName}` : ""}
                     </span>
                     {cancelled ? (
@@ -284,44 +459,23 @@ export default function SessionCalendar({
 
                     {/* 下端をつまんで長さを変える（30分きざみ） */}
                     <div
-                      className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize bg-black/20 opacity-0 transition-opacity group-hover:opacity-100"
+                      data-resize-handle
+                      className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize bg-black/20 opacity-0 transition-opacity group-hover:opacity-100"
                       onClick={(e) => e.stopPropagation()}
                       onPointerDown={(e) => {
+                        if (!isMouse(e)) return;
                         e.preventDefault();
                         e.stopPropagation();
-                        resizingRef.current = true;
-                        (e.target as Element).setPointerCapture(e.pointerId);
+                        swallowClickRef.current = true;
                         const cur = s.duration ?? 60;
-                        setResize({
-                          id: s.id,
+                        setOp({
+                          kind: "resize",
+                          session: s,
                           startY: e.clientY,
-                          startDuration: cur,
+                          from: cur,
                           preview: cur,
-                          max: Math.min(600, toHour * 60 - start),
+                          max: Math.min(600, toMin - p.start),
                         });
-                      }}
-                      onPointerMove={(e) => {
-                        if (resize?.id !== s.id) return;
-                        const steps = Math.round((e.clientY - resize.startY) / (HOUR_PX / 2));
-                        const preview = Math.min(
-                          Math.max(30, resize.startDuration + steps * 30),
-                          resize.max
-                        );
-                        if (preview !== resize.preview) setResize({ ...resize, preview });
-                      }}
-                      onPointerUp={() => {
-                        if (resize?.id !== s.id) return;
-                        resizingRef.current = false;
-                        if (resize.preview === resize.startDuration) {
-                          setResize(null);
-                          return;
-                        }
-                        // 保存と読み直しが終わってから外す（先に外すと一瞬元の高さに戻る）。失敗も外して元に戻す
-                        void onResizeSession(s, resize.preview).then(() => setResize(null));
-                      }}
-                      onPointerCancel={() => {
-                        resizingRef.current = false;
-                        setResize(null);
                       }}
                     />
                   </div>

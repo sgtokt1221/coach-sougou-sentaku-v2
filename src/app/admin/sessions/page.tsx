@@ -190,8 +190,8 @@ export default function AdminSessionsPage() {
                 today={today}
                 sessions={weekSessions}
                 onClickSession={handleClickSession}
-                onClickEmptySlot={(date, time) => setCreateInitial({ date, time })}
-                onMoveSession={(s, date, time) => void handleMoveSession(s, date, time)}
+                onClickEmptySlot={(date, time, duration) => setCreateInitial({ date, time, duration })}
+                onMoveSession={handleMoveSession}
                 onResizeSession={handleResizeSession}
               />
             </div>
