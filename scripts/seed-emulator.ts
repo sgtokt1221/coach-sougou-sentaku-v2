@@ -573,6 +573,94 @@ async function main() {
     });
   }
 
+  /**
+   * 授業の予定（/admin/sessions）の検証用。
+   * - コーチプランの生徒3人（作成 API はコーチプランだけ通す）。1人は2人目の管理者の担当
+   * - 同じ塾の講師と2人目の管理者、別の塾の管理者と講師（候補に混ざらないことを見る）
+   * - 今週の回（講師なし・台本あり/なし・オンライン・模擬面接・9時台）
+   * scheduledAt は日本時間のタイムゾーン無し（CLAUDE.md §6.5）。
+   */
+  {
+    const OTHER_ORG_ID = "emu-org-other";
+    async function ensureUser(
+      email: string,
+      displayName: string,
+      data: Record<string, unknown>
+    ): Promise<string> {
+      let id: string;
+      try {
+        id = (await auth.getUserByEmail(email)).uid;
+        await auth.updateUser(id, { password: "password", displayName });
+      } catch {
+        id = (await auth.createUser({ email, password: "password", displayName })).uid;
+      }
+      await db.doc(`users/${id}`).set(
+        { email, name: displayName, displayName, createdAt: new Date().toISOString(), ...data },
+        { merge: true }
+      );
+      return id;
+    }
+
+    const admin2Uid = await ensureUser("admin2@example.com", "田村 管理者", {
+      role: "admin",
+      organizationId: EMU_ORG_ID,
+    });
+    const teacherUid = await ensureUser("teacher@example.com", "佐藤 講師", {
+      role: "teacher",
+      organizationId: EMU_ORG_ID,
+    });
+    await ensureUser("other-admin@example.com", "別塾 管理者", {
+      role: "admin",
+      organizationId: OTHER_ORG_ID,
+    });
+    await ensureUser("other-teacher@example.com", "別塾 講師", {
+      role: "teacher",
+      organizationId: OTHER_ORG_ID,
+    });
+    const coachStudent = (managedBy: string, assigned: string[]) => ({
+      role: "student",
+      grade: 3,
+      plan: "coach",
+      managedBy,
+      assignedTeacherIds: assigned,
+      organizationId: EMU_ORG_ID,
+    });
+    const hinaUid = await ensureUser("sched-1@example.com", "高橋 陽菜", coachStudent(adminUid, [adminUid]));
+    const renUid = await ensureUser("sched-2@example.com", "伊藤 蓮", coachStudent(adminUid, [teacherUid]));
+    const yuiUid = await ensureUser("sched-3@example.com", "渡辺 結衣", coachStudent(admin2Uid, []));
+
+    // 今週（日本時間の月曜始まり）
+    const jstToday = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    const dow = new Date(`${jstToday}T00:00:00Z`).getUTCDay();
+    const monday = new Date(Date.parse(`${jstToday}T00:00:00Z`) - ((dow + 6) % 7) * 86_400_000);
+    const day = (n: number) => new Date(monday.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+    const now = new Date().toISOString();
+    const base = {
+      createdByAdminId: adminUid,
+      organizationId: EMU_ORG_ID,
+      type: "general",
+      isResearch: false,
+      format: "offline",
+      duration: 60,
+      status: "scheduled",
+      sharedWithStudent: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const sched: Array<[string, Record<string, unknown>]> = [
+      ["emu-sched-prep", { studentId: hinaUid, studentName: "高橋 陽菜", teacherId: adminUid, teacherName: "検証 管理者", scheduledAt: `${day(0)}T17:00:00`,
+        prepPlan: { theme: "志望理由の核を言葉にする", goal: "30秒で言える", questions: ["一番学びたいことは？"], cautions: [], generatedAt: now, generatedBy: "ai" } }],
+      ["emu-sched-online", { studentId: renUid, studentName: "伊藤 蓮", teacherId: teacherUid, teacherName: "佐藤 講師", scheduledAt: `${day(1)}T16:00:00`, format: "online" }],
+      ["emu-sched-research", { studentId: hinaUid, studentName: "高橋 陽菜", teacherId: adminUid, teacherName: "検証 管理者", scheduledAt: `${day(2)}T18:00:00`, duration: 90, isResearch: true }],
+      ["emu-sched-noteacher", { studentId: yuiUid, studentName: "渡辺 結衣", teacherId: "", teacherName: "", scheduledAt: `${day(3)}T19:00:00`, createdByAdminId: admin2Uid }],
+      ["emu-sched-mock", { studentId: renUid, studentName: "伊藤 蓮", teacherId: teacherUid, teacherName: "佐藤 講師", scheduledAt: `${day(4)}T18:00:00`, type: "mock_interview" }],
+      ["emu-sched-early", { studentId: hinaUid, studentName: "高橋 陽菜", teacherId: adminUid, teacherName: "検証 管理者", scheduledAt: `${day(5)}T09:30:00` }],
+    ];
+    for (const [id, data] of sched) {
+      await db.doc(`sessions/${id}`).set({ ...base, ...data });
+    }
+  }
+
   console.log("投入しました。");
   console.log(
     `  生徒:   ${STUDENT_EMAIL} / ${STUDENT_PASSWORD}  (uid: ${uid})`
@@ -610,6 +698,9 @@ async function main() {
   );
   console.log(
     "  /admin/sessions/emu-session-after       … セッション（授業後・AIの下書きあり）"
+  );
+  console.log(
+    "  /admin/sessions                         … 授業の予定（今週の回6件。admin2 / teacher / other-admin も password）"
   );
 }
 
