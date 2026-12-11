@@ -522,8 +522,9 @@ export default function AdminSessionDetailPage() {
     />
   );
 
-  // 1 対 1: 上の帯（生徒・日時・始める・段階のタブ）＋授業の中身＋右に生徒情報
-  if (!isResearchSession && session.type !== "group_review") {
+  // 1 対 1: 上の帯（生徒・日時・始める・段階のタブ）＋授業の中身＋右に生徒情報。
+  // 探究授業も同じ帯（始める・段階のタブは無く、中身は専用の画面）
+  if (session.type !== "group_review") {
     const date = splitScheduledAt(session.scheduledAt)?.date;
     const roomName =
       !isOnline && session.roomId
@@ -590,13 +591,15 @@ export default function AdminSessionDetailPage() {
                       newTab
                     />
                   )}
-                <SessionLifecycleBar
-                  sessionId={id}
-                  session={session}
-                  onSessionUpdate={(s) => setSession(s)}
-                  allowStart={!isOnline}
-                  bare
-                />
+                {!isResearchSession && (
+                  <SessionLifecycleBar
+                    sessionId={id}
+                    session={session}
+                    onSessionUpdate={(s) => setSession(s)}
+                    allowStart={!isOnline}
+                    bare
+                  />
+                )}
               </div>
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -628,6 +631,7 @@ export default function AdminSessionDetailPage() {
                       >
                         {kindOptions.map((k) => (
                           <DropdownMenuRadioItem
+                            closeOnClick
                             key={k}
                             value={k}
                             disabled={saving}
@@ -642,6 +646,24 @@ export default function AdminSessionDetailPage() {
                     <BarChart3 className="size-4" />
                     成長レポート
                   </DropdownMenuItem>
+                  {isResearchSession && (
+                    <DropdownMenuItem
+                      // 共有中の取り消しはいつでもできる
+                      disabled={
+                        saving || (!session.sharedWithStudent && !hasSummary)
+                      }
+                      onClick={() =>
+                        void patchSession({
+                          sharedWithStudent: !session.sharedWithStudent,
+                        })
+                      }
+                    >
+                      <Share2 className="size-4" />
+                      {session.sharedWithStudent
+                        ? "報告書の共有をやめる"
+                        : "報告書を共有"}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   {session.status === "scheduled" && (
                     <DropdownMenuItem
@@ -674,160 +696,182 @@ export default function AdminSessionDetailPage() {
             {patchError && (
               <p className="mt-2 text-sm text-rose-600">{patchError}</p>
             )}
-            <TabsList className="mt-3 flex h-auto w-full justify-start gap-2 overflow-x-auto bg-transparent p-0 pb-3">
-              {STAGES.map((s) => (
-                <TabsTrigger
-                  key={s.value}
-                  value={s.value}
-                  className="bg-muted h-11 max-w-36 min-w-28 flex-1 rounded-lg text-sm data-active:bg-slate-900 data-active:font-bold data-active:text-white dark:data-active:bg-slate-100 dark:data-active:text-slate-900"
-                >
-                  {s.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+            {!isResearchSession && (
+              <TabsList className="mt-3 flex h-auto w-full justify-start gap-2 overflow-x-auto bg-transparent p-0 pb-3">
+                {STAGES.map((s) => (
+                  <TabsTrigger
+                    key={s.value}
+                    value={s.value}
+                    className="bg-muted h-11 max-w-36 min-w-28 flex-1 rounded-lg text-sm data-active:bg-slate-900 data-active:font-bold data-active:text-white dark:data-active:bg-slate-100 dark:data-active:text-slate-900"
+                  >
+                    {s.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            )}
+            {isResearchSession && <div className="pb-4" />}
           </div>
         </header>
 
-        {/* isolate: 中の札・つまみの z-index を貼り付けた帯より上に出さない */}
-        <div className="isolate mx-auto grid max-w-[1360px] items-start gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:px-8">
-          {/* min-w-0: グリッド子が中の長文・図で膨らむのを防ぐ */}
-          <div className="min-w-0">
-            <LazyKeepTabsContent
-              value="prep"
-              visited={visitedStages.has("prep")}
-              className="space-y-6 pt-2"
-            >
-              {session.studentId && (
-                <SessionWeaknessPanel studentId={session.studentId} />
-              )}
-              {session.studentId && (
-                <CoachingSummaryCard studentId={session.studentId} />
-              )}
-              <PreviousSessionDebriefCard sessionId={id} />
-              <LessonPrepSection
-                sessionId={id}
-                plan={session.prepPlan}
-                version={session.fieldVersions?.prepPlan}
-                onGenerated={({ prepPlan, practiceQuestions, updatedAt }) =>
-                  setSession((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          prepPlan,
-                          practiceQuestions,
-                          fieldVersions: {
-                            ...prev.fieldVersions,
-                            ...(updatedAt
-                              ? {
-                                  prepPlan: updatedAt,
-                                  practiceQuestions: updatedAt,
-                                }
-                              : {}),
-                          },
-                        }
-                      : prev
-                  )
-                }
-              />
-              {session.studentId && (
-                <SessionPracticeQuestionsCard
-                  sessionId={id}
-                  studentId={session.studentId}
-                  questions={session.practiceQuestions ?? []}
-                  version={session.fieldVersions?.practiceQuestions}
-                />
-              )}
-            </LazyKeepTabsContent>
-            <LazyKeepTabsContent
-              value="class"
-              visited={visitedStages.has("class")}
-              className="space-y-6 pt-2"
-            >
-              <SessionClassScript plan={session.prepPlan} />
-              {session.studentId && (
-                <SessionWeaknessPanel studentId={session.studentId} compact />
-              )}
-              {session.studentId && !session.isResearch && (
-                <SessionBoardPanel sessionId={id} active={stage === "class"} />
-              )}
-              {memoCard}
-            </LazyKeepTabsContent>
-            <LazyKeepTabsContent
-              value="review"
-              visited={visitedStages.has("review")}
-              className="space-y-6 pt-2"
-            >
-              <SessionJudgmentCard
-                sessionId={id}
-                canJudge={
-                  !!session.prepPlan &&
-                  (session.lessonTranscript?.segments?.length ?? 0) > 0
-                }
-                hasPlan={!!session.prepPlan}
-              />
-              {/* AI の下書きが届いたら、打っている途中でなければ取り込む（版で判断） */}
-              <LessonDebriefSection
-                sessionId={id}
-                debrief={session.debrief}
-                version={session.fieldVersions?.debrief}
-                existingWeaknessAreas={[]}
-              />
-              <ManualSummaryCard
-                sessionId={id}
-                summary={session.summary}
-                version={session.fieldVersions?.summary}
-                sharedWithStudent={session.sharedWithStudent}
-                sharedSummary={session.sharedSummary}
-                reportSharedAt={session.sharedReport?.sharedAt}
-                onShare={(share) => patchSession({ sharedWithStudent: share })}
-              />
-              {session.studentId && (
-                <CoachingProposalCard
-                  studentId={session.studentId}
-                  sessionId={id}
-                />
-              )}
-              <SessionTranscriptCard transcript={session.lessonTranscript} />
-            </LazyKeepTabsContent>
+        {isResearchSession ? (
+          <div className="isolate mx-auto max-w-[1360px] space-y-6 px-4 py-6 lg:px-8">
+            <AdminResearchSession
+              sessionId={id}
+              studentId={session.studentId}
+              studentName={session.studentName}
+              initialComment={session.researchTeacherComment}
+              onSaveComment={(c) => patchSession({ researchTeacherComment: c })}
+              savingComment={saving}
+            />
+            {memoCard}
           </div>
-          <aside className="min-w-0 space-y-6">
-            {studentLoading ? (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <User className="size-4" />
-                    生徒情報
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <Skeleton className="h-20 w-full" />
-                  <Skeleton className="h-[280px] w-full" />
-                  <Skeleton className="h-40 w-full" />
-                </CardContent>
-              </Card>
-            ) : studentError || !student ? (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <User className="size-4" />
-                    生徒情報
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-muted-foreground flex flex-col items-center gap-2 py-8 text-sm">
-                    <AlertCircle className="size-8" />
-                    <p>生徒データの取得に失敗しました</p>
-                  </div>
-                </CardContent>
-              </Card>
-            ) : (
-              <SessionStudentDossier
-                studentId={session.studentId}
-                detail={student}
-              />
-            )}
-          </aside>
-        </div>
+        ) : (
+          // isolate: 中の札・つまみの z-index を貼り付けた帯より上に出さない
+          <div className="isolate mx-auto grid max-w-[1360px] items-start gap-6 px-4 py-6 xl:grid-cols-[minmax(0,1fr)_380px] lg:px-8">
+            {/* min-w-0: グリッド子が中の長文・図で膨らむのを防ぐ */}
+            <div className="min-w-0">
+              <LazyKeepTabsContent
+                value="prep"
+                visited={visitedStages.has("prep")}
+                className="space-y-6 pt-2"
+              >
+                {session.studentId && (
+                  <SessionWeaknessPanel studentId={session.studentId} />
+                )}
+                {session.studentId && (
+                  <CoachingSummaryCard studentId={session.studentId} />
+                )}
+                <PreviousSessionDebriefCard sessionId={id} />
+                <LessonPrepSection
+                  sessionId={id}
+                  plan={session.prepPlan}
+                  version={session.fieldVersions?.prepPlan}
+                  onGenerated={({ prepPlan, practiceQuestions, updatedAt }) =>
+                    setSession((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            prepPlan,
+                            practiceQuestions,
+                            fieldVersions: {
+                              ...prev.fieldVersions,
+                              ...(updatedAt
+                                ? {
+                                    prepPlan: updatedAt,
+                                    practiceQuestions: updatedAt,
+                                  }
+                                : {}),
+                            },
+                          }
+                        : prev
+                    )
+                  }
+                />
+                {session.studentId && (
+                  <SessionPracticeQuestionsCard
+                    sessionId={id}
+                    studentId={session.studentId}
+                    questions={session.practiceQuestions ?? []}
+                    version={session.fieldVersions?.practiceQuestions}
+                  />
+                )}
+              </LazyKeepTabsContent>
+              <LazyKeepTabsContent
+                value="class"
+                visited={visitedStages.has("class")}
+                className="space-y-6 pt-2"
+              >
+                <SessionClassScript plan={session.prepPlan} />
+                {session.studentId && (
+                  <SessionWeaknessPanel studentId={session.studentId} compact />
+                )}
+                {session.studentId && !session.isResearch && (
+                  <SessionBoardPanel
+                    sessionId={id}
+                    active={stage === "class"}
+                  />
+                )}
+                {memoCard}
+              </LazyKeepTabsContent>
+              <LazyKeepTabsContent
+                value="review"
+                visited={visitedStages.has("review")}
+                className="space-y-6 pt-2"
+              >
+                <SessionJudgmentCard
+                  sessionId={id}
+                  canJudge={
+                    !!session.prepPlan &&
+                    (session.lessonTranscript?.segments?.length ?? 0) > 0
+                  }
+                  hasPlan={!!session.prepPlan}
+                />
+                {/* AI の下書きが届いたら、打っている途中でなければ取り込む（版で判断） */}
+                <LessonDebriefSection
+                  sessionId={id}
+                  debrief={session.debrief}
+                  version={session.fieldVersions?.debrief}
+                  existingWeaknessAreas={[]}
+                />
+                <ManualSummaryCard
+                  sessionId={id}
+                  summary={session.summary}
+                  version={session.fieldVersions?.summary}
+                  sharedWithStudent={session.sharedWithStudent}
+                  sharedSummary={session.sharedSummary}
+                  reportSharedAt={session.sharedReport?.sharedAt}
+                  onShare={(share) =>
+                    patchSession({ sharedWithStudent: share })
+                  }
+                />
+                {session.studentId && (
+                  <CoachingProposalCard
+                    studentId={session.studentId}
+                    sessionId={id}
+                  />
+                )}
+                <SessionTranscriptCard transcript={session.lessonTranscript} />
+              </LazyKeepTabsContent>
+            </div>
+            <aside className="min-w-0 space-y-6">
+              {studentLoading ? (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <User className="size-4" />
+                      生徒情報
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <Skeleton className="h-20 w-full" />
+                    <Skeleton className="h-[280px] w-full" />
+                    <Skeleton className="h-40 w-full" />
+                  </CardContent>
+                </Card>
+              ) : studentError || !student ? (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <User className="size-4" />
+                      生徒情報
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-muted-foreground flex flex-col items-center gap-2 py-8 text-sm">
+                      <AlertCircle className="size-8" />
+                      <p>生徒データの取得に失敗しました</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                <SessionStudentDossier
+                  studentId={session.studentId}
+                  detail={student}
+                />
+              )}
+            </aside>
+          </div>
+        )}
 
         {session.studentId && (
           <SessionReportDialog
@@ -845,176 +889,150 @@ export default function AdminSessionDetailPage() {
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <PageHeader title="セッション詳細" backAction={() => router.back()} />
 
-      {isResearchSession ? (
-        /* 探究授業: 専用レイアウト（基本情報＋講師録音・AI講評＋所見＋メモ） */
-        <div className="space-y-6">
-          {basicInfoCard}
-          <AdminResearchSession
-            sessionId={id}
-            studentId={session.studentId}
-            studentName={session.studentName}
-            initialComment={session.researchTeacherComment}
-            onSaveComment={(c) => patchSession({ researchTeacherComment: c })}
-            savingComment={saving}
-          />
-          {memoCard}
-        </div>
-      ) : (
-        /* グループ添削: 1 カラム */
-        <>
-          {basicInfoCard}
-          {/* Group Review Submissions */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">提出された小論文</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {submissionsLoading ? (
+      {/* グループ添削: 1 カラム */}
+      <>
+        {basicInfoCard}
+        {/* Group Review Submissions */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">提出された小論文</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {submissionsLoading ? (
+              <div className="space-y-3">
+                {[...Array(3)].map((_, i) => (
+                  <Skeleton key={i} className="h-24 w-full" />
+                ))}
+              </div>
+            ) : submissions.length === 0 ? (
+              <div className="py-8 text-center">
+                <FileText className="text-muted-foreground mx-auto mb-2 size-8" />
+                <p className="text-muted-foreground mb-1 text-sm">
+                  まだ提出された小論文がありません
+                </p>
+                <p className="text-muted-foreground text-xs">
+                  提出期限:{" "}
+                  {(session as GroupSession).submissionDeadline
+                    ? new Date(
+                        (session as GroupSession).submissionDeadline
+                      ).toLocaleString("ja-JP")
+                    : "未設定"}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* Stats */}
+                <div className="text-muted-foreground flex items-center gap-4 border-b pb-2 text-sm">
+                  <span>
+                    総提出数:{" "}
+                    <strong className="text-foreground">
+                      {submissions.length}件
+                    </strong>
+                  </span>
+                  <span>
+                    選択済み:{" "}
+                    <strong className="text-foreground">
+                      {submissions.filter((s) => s.selectedByTeacher).length}件
+                    </strong>
+                  </span>
+                  {(session as GroupSession).submissionDeadline && (
+                    <span>
+                      期限:{" "}
+                      {new Date(
+                        (session as GroupSession).submissionDeadline
+                      ).toLocaleString("ja-JP")}
+                    </span>
+                  )}
+                </div>
+
+                {/* Submissions List */}
                 <div className="space-y-3">
-                  {[...Array(3)].map((_, i) => (
-                    <Skeleton key={i} className="h-24 w-full" />
-                  ))}
-                </div>
-              ) : submissions.length === 0 ? (
-                <div className="py-8 text-center">
-                  <FileText className="text-muted-foreground mx-auto mb-2 size-8" />
-                  <p className="text-muted-foreground mb-1 text-sm">
-                    まだ提出された小論文がありません
-                  </p>
-                  <p className="text-muted-foreground text-xs">
-                    提出期限:{" "}
-                    {(session as GroupSession).submissionDeadline
-                      ? new Date(
-                          (session as GroupSession).submissionDeadline
-                        ).toLocaleString("ja-JP")
-                      : "未設定"}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {/* Stats */}
-                  <div className="text-muted-foreground flex items-center gap-4 border-b pb-2 text-sm">
-                    <span>
-                      総提出数:{" "}
-                      <strong className="text-foreground">
-                        {submissions.length}件
-                      </strong>
-                    </span>
-                    <span>
-                      選択済み:{" "}
-                      <strong className="text-foreground">
-                        {submissions.filter((s) => s.selectedByTeacher).length}
-                        件
-                      </strong>
-                    </span>
-                    {(session as GroupSession).submissionDeadline && (
-                      <span>
-                        期限:{" "}
-                        {new Date(
-                          (session as GroupSession).submissionDeadline
-                        ).toLocaleString("ja-JP")}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Submissions List */}
-                  <div className="space-y-3">
-                    {submissions
-                      .sort((a, b) => b.voteCount - a.voteCount) // Sort by votes descending
-                      .map((submission) => (
-                        <div
-                          key={submission.id}
-                          className={`rounded-lg border p-4 ${
-                            submission.selectedByTeacher
-                              ? "border-primary bg-primary/5"
-                              : "border-border"
-                          }`}
-                        >
-                          <div className="flex items-start justify-between">
-                            <div className="flex-1 space-y-2">
-                              <div className="flex items-center gap-2">
-                                <Badge variant="secondary" className="text-xs">
-                                  {submission.anonymousLabel}
+                  {submissions
+                    .sort((a, b) => b.voteCount - a.voteCount) // Sort by votes descending
+                    .map((submission) => (
+                      <div
+                        key={submission.id}
+                        className={`rounded-lg border p-4 ${
+                          submission.selectedByTeacher
+                            ? "border-primary bg-primary/5"
+                            : "border-border"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1 space-y-2">
+                            <div className="flex items-center gap-2">
+                              <Badge variant="secondary" className="text-xs">
+                                {submission.anonymousLabel}
+                              </Badge>
+                              {submission.topic && (
+                                <Badge variant="outline" className="text-xs">
+                                  {submission.topic}
                                 </Badge>
-                                {submission.topic && (
-                                  <Badge variant="outline" className="text-xs">
-                                    {submission.topic}
-                                  </Badge>
-                                )}
-                              </div>
-
-                              {submission.scores?.total && (
-                                <div className="flex items-center gap-2">
-                                  <span className="text-muted-foreground text-xs">
-                                    スコア:
-                                  </span>
-                                  <span
-                                    className={`font-medium ${scoreColor(submission.scores.total, submission.scoreMaximum ?? 50)}`}
-                                  >
-                                    {submission.scores.total}/
-                                    {submission.scoreMaximum ?? 50}
-                                  </span>
-                                </div>
                               )}
+                            </div>
 
-                              <div className="text-muted-foreground flex items-center gap-4 text-xs">
-                                <span>👍 {submission.voteCount} votes</span>
-                                <span>
-                                  {new Date(
-                                    submission.createdAt
-                                  ).toLocaleDateString("ja-JP")}
+                            {submission.scores?.total && (
+                              <div className="flex items-center gap-2">
+                                <span className="text-muted-foreground text-xs">
+                                  スコア:
+                                </span>
+                                <span
+                                  className={`font-medium ${scoreColor(submission.scores.total, submission.scoreMaximum ?? 50)}`}
+                                >
+                                  {submission.scores.total}/
+                                  {submission.scoreMaximum ?? 50}
                                 </span>
                               </div>
-                            </div>
+                            )}
 
-                            <div className="flex items-center gap-2">
-                              <Button
-                                size="sm"
-                                variant={
-                                  submission.selectedByTeacher
-                                    ? "secondary"
-                                    : "outline"
-                                }
-                                onClick={() =>
-                                  toggleSubmissionSelection(
-                                    submission.id,
-                                    !submission.selectedByTeacher
-                                  )
-                                }
-                                disabled={submissionUpdating === submission.id}
-                              >
-                                {submissionUpdating === submission.id ? (
-                                  <Loader2 className="size-4 animate-spin" />
-                                ) : submission.selectedByTeacher ? (
-                                  <>
-                                    <Check className="mr-1 size-4" />
-                                    選択中
-                                  </>
-                                ) : (
-                                  "取り上げる"
-                                )}
-                              </Button>
+                            <div className="text-muted-foreground flex items-center gap-4 text-xs">
+                              <span>👍 {submission.voteCount} votes</span>
+                              <span>
+                                {new Date(
+                                  submission.createdAt
+                                ).toLocaleDateString("ja-JP")}
+                              </span>
                             </div>
                           </div>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-          {memoCard}
-        </>
-      )}
 
-      {session.type !== "group_review" && session.studentId && (
-        <SessionReportDialog
-          studentId={session.studentId}
-          sessionId={id}
-          open={reportOpen}
-          onOpenChange={setReportOpen}
-        />
-      )}
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant={
+                                submission.selectedByTeacher
+                                  ? "secondary"
+                                  : "outline"
+                              }
+                              onClick={() =>
+                                toggleSubmissionSelection(
+                                  submission.id,
+                                  !submission.selectedByTeacher
+                                )
+                              }
+                              disabled={submissionUpdating === submission.id}
+                            >
+                              {submissionUpdating === submission.id ? (
+                                <Loader2 className="size-4 animate-spin" />
+                              ) : submission.selectedByTeacher ? (
+                                <>
+                                  <Check className="mr-1 size-4" />
+                                  選択中
+                                </>
+                              ) : (
+                                "取り上げる"
+                              )}
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        {memoCard}
+      </>
     </div>
   );
 }
