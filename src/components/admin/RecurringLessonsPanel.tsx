@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -187,10 +186,6 @@ export default function RecurringLessonsPanel({ coachStudents, staff, sessions, 
           <div className="hidden lg:block">
             <ZoomSlider value={zoom} onChange={setZoom} />
           </div>
-          <Button size="sm" onClick={() => setTarget({ mode: "create", initial: {} })}>
-            <Plus className="size-4" />
-            足す
-          </Button>
         </div>
 
         {/* パソコン: 曜日が横、時刻が縦の時間割 */}
