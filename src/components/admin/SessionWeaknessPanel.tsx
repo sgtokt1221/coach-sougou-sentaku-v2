@@ -335,24 +335,32 @@ function WeaknessCard({
           {renaming ? <Check className="mr-1 size-3.5" /> : <Pencil className="mr-1 size-3.5" />}
           {renaming ? "閉じる" : "名前を直す"}
         </Button>
-        <label className="flex items-center gap-1 text-xs">
-          段階
-          <select
-            className="h-7 rounded-md border border-current/30 bg-white/80 px-1.5 text-xs dark:bg-black/30"
-            value={item.overridden ? (item.stage ?? "") : ""}
+        {/* 段階は提出から決まる。講師が触るのは「解決」だけ（取り消すと提出から決める段階に戻る） */}
+        {item.stage === "resolved" ? (
+          item.overridden && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={busy}
+              onClick={() => void send({ stage: null })}
+            >
+              <RotateCcw className="mr-1 size-3.5" />
+              解決を取り消す
+            </Button>
+          )
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 bg-white/80 px-2 text-xs dark:bg-black/30"
             disabled={busy}
-            onChange={(e) =>
-              void send({ stage: e.target.value === "" ? null : e.target.value })
-            }
+            onClick={() => void send({ stage: "resolved" })}
           >
-            <option value="">提出から決める（{stageLabel(item.computedStage)}）</option>
-            {STAGE_ORDER.map((s) => (
-              <option key={s} value={s}>
-                {WEAKNESS_STAGE_LABELS[s]}
-              </option>
-            ))}
-          </select>
-        </label>
+            <Check className="mr-1 size-3.5" />
+            解決
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"
