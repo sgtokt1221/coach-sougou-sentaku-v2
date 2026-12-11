@@ -24,7 +24,7 @@ import type { Session } from "@/lib/types/session";
 import type { StudentListItem, TeacherListItem } from "@/lib/types/admin";
 
 /** セッション管理画面のタブ種別。 */
-type SessionTab = "schedule" | "list" | "master";
+type SessionTab = "schedule" | "master";
 
 /** "12月14日〜20日"（月をまたぐときは両方の月を書く） */
 function weekLabel(monday: string): string {
@@ -172,7 +172,6 @@ export default function AdminSessionsPage() {
         onChange={setActiveTab}
         options={[
           { id: "schedule", label: "スケジュール" },
-          { id: "list", label: "一覧" },
           { id: "master", label: "定期授業" },
         ]}
         fullWidth
@@ -220,15 +219,13 @@ export default function AdminSessionsPage() {
             />
           </div>
         </>
-      ) : activeTab === "master" ? (
+      ) : (
         <RecurringLessonsPanel
           coachStudents={coachStudents}
           staff={lessonStaff}
           sessions={allSessions}
           onSessionsCreated={() => void mutateSessions()}
         />
-      ) : (
-        <AdminSessionList sessions={allSessions} />
       )}
 
       <LessonCreateSheet
