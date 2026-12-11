@@ -656,8 +656,26 @@ async function main() {
       ["emu-sched-mock", { studentId: renUid, studentName: "伊藤 蓮", teacherId: teacherUid, teacherName: "佐藤 講師", scheduledAt: `${day(4)}T18:00:00`, type: "mock_interview" }],
       ["emu-sched-early", { studentId: hinaUid, studentName: "高橋 陽菜", teacherId: adminUid, teacherName: "検証 管理者", scheduledAt: `${day(5)}T09:30:00` }],
     ];
+    // 部屋（ブース1・ブース2 は定員1、面談室は2）。別の塾にも1つ
+    const oldRooms = await db.collection("rooms").get();
+    for (const d of oldRooms.docs) await d.ref.delete();
+    const rooms: Array<[string, Record<string, unknown>]> = [
+      ["emu-room-1", { name: "ブース1", capacity: 1, order: 1, organizationId: EMU_ORG_ID }],
+      ["emu-room-2", { name: "ブース2", capacity: 1, order: 2, organizationId: EMU_ORG_ID }],
+      ["emu-room-3", { name: "面談室", capacity: 2, order: 3, organizationId: EMU_ORG_ID }],
+      ["emu-room-other", { name: "他塾の部屋", capacity: 1, order: 1, organizationId: OTHER_ORG_ID }],
+    ];
+    for (const [id, data] of rooms) {
+      await db.doc(`rooms/${id}`).set({ ...data, id, createdByAdminId: adminUid, createdAt: now, updatedAt: now });
+    }
+    const roomOf: Record<string, string> = {
+      "emu-sched-prep": "emu-room-1",
+      "emu-sched-research": "emu-room-3",
+      "emu-sched-mock": "emu-room-1",
+      "emu-sched-early": "emu-room-2",
+    };
     for (const [id, data] of sched) {
-      await db.doc(`sessions/${id}`).set({ ...base, ...data });
+      await db.doc(`sessions/${id}`).set({ ...base, ...data, roomId: roomOf[id] ?? null });
     }
 
     // 毎週の授業（定期授業）。渡辺 結衣は無い（「毎週の授業がない生徒」に出る）。
@@ -675,7 +693,7 @@ async function main() {
       updatedAt: now,
     };
     const tpls: Array<[string, Record<string, unknown>]> = [
-      ["emu-tpl-hina", { studentId: hinaUid, studentName: "高橋 陽菜", teacherId: adminUid, teacherName: "検証 管理者", weekday: 4, startTime: "17:00" }],
+      ["emu-tpl-hina", { studentId: hinaUid, studentName: "高橋 陽菜", teacherId: adminUid, teacherName: "検証 管理者", weekday: 4, startTime: "17:00", roomId: "emu-room-1" }],
       ["emu-tpl-ren", { studentId: renUid, studentName: "伊藤 蓮", teacherId: teacherUid, teacherName: "佐藤 講師", weekday: 2, startTime: "16:00", format: "online", isResearch: true, duration: 90 }],
       ["emu-tpl-legacy", { studentId: hinaUid, studentName: "高橋 陽菜", teacherId: adminUid, teacherName: "検証 管理者", weekday: 6, startTime: "11:00", type: "coaching", isResearch: undefined, skippedDates: undefined }],
       ["emu-tpl-stopped", { studentId: renUid, studentName: "伊藤 蓮", teacherId: teacherUid, teacherName: "佐藤 講師", weekday: 5, startTime: "19:00", active: false }],

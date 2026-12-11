@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { resolveLessonRoom } from "@/lib/sessions/rooms";
 import { adminDb } from "@/lib/firebase/admin";
 import {
   canScheduleForStudent,
@@ -64,6 +65,13 @@ async function validateTemplateFields(
       return { ok: false, status: 400, error: "やり方が不正です" };
     }
     fields.format = b.format;
+  }
+  // 部屋: 同じ塾の部屋だけ。オンラインなら外す
+  if (b.roomId !== undefined || b.format === "online") {
+    const format = (b.format ?? prev?.format ?? "offline") as "online" | "offline";
+    const room = await resolveLessonRoom(adminDb!, auth, b.roomId !== undefined ? b.roomId : prev?.roomId, format);
+    if (!room.ok) return room;
+    fields.roomId = room.roomId;
   }
   if (b.isResearch !== undefined) fields.isResearch = b.isResearch === true;
   if (b.active !== undefined) fields.active = b.active === true;
@@ -143,6 +151,7 @@ export async function POST(request: NextRequest) {
     isResearch: false,
     duration: null,
     format: "offline",
+    roomId: null,
     active: true,
     skippedDates: [],
     ...v.fields,

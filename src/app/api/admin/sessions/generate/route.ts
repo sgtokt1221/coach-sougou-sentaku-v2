@@ -77,6 +77,11 @@ export async function POST(request: NextRequest) {
       })
       .map((s) => s.id)
   );
+  // 部屋も同じ塾のものだけ（消した部屋・他の塾の部屋は外して作る）
+  const roomSnap = orgId
+    ? await adminDb.collection("rooms").where("organizationId", "==", orgId).get()
+    : await adminDb.collection("rooms").where("createdByAdminId", "==", auth.uid).get();
+  const roomIds = new Set(roomSnap.docs.map((d) => d.id));
   // 講師も同じ塾の職員だけ。外れていたら講師を空にして作る（回に「講師を決める」が出る）
   const staffOk = (teacherId: unknown) => typeof teacherId === "string" && memberUids.has(teacherId);
 
@@ -96,6 +101,7 @@ export async function POST(request: NextRequest) {
       startTime: t.startTime as string,
       duration: (t.duration as number | null | undefined) ?? null,
       format: t.format as "online" | "offline" | undefined,
+      roomId: t.format !== "online" && typeof t.roomId === "string" && roomIds.has(t.roomId) ? t.roomId : null,
     }));
 
   // --- 休校日（当月・自 org） ---
@@ -163,6 +169,7 @@ export async function POST(request: NextRequest) {
         scheduledAt: item.scheduledAt,
         duration: item.slot.duration ?? null,
         format: item.slot.format === "online" ? "online" : "offline",
+        roomId: item.slot.roomId ?? null,
         recurringTemplateId: item.slot.templateId,
         occurrenceDate: item.occurrenceDate,
         notes: null,

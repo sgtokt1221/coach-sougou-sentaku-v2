@@ -1,3 +1,4 @@
+import { resolveLessonRoom } from "@/lib/sessions/rooms";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
 import { getOrgMemberAdminUids } from "@/lib/api/organization-scope";
@@ -282,6 +283,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: teacher.error }, { status: teacher.status });
     }
 
+    const format = body.format === "online" ? ("online" as const) : ("offline" as const);
+    const room = await resolveLessonRoom(adminDb, authResult, body.roomId, format);
+    if (!room.ok) {
+      return NextResponse.json({ error: room.error }, { status: room.status });
+    }
+
     const data = {
       teacherId: teacher.teacherId,
       studentId: body.studentId as string,
@@ -293,7 +300,9 @@ export async function POST(request: NextRequest) {
       // 自己探究授業セッション（生徒が教える回）
       isResearch: body.isResearch === true,
       // 授業形態 (1 対 1 のみ。既定は対面)
-      format: body.format === "online" ? ("online" as const) : ("offline" as const),
+      format,
+      // 部屋（対面のときだけ。同じ塾の部屋）
+      roomId: room.roomId,
       scheduledAt,
       duration,
       notes: typeof body.notes === "string" && body.notes ? body.notes : null,

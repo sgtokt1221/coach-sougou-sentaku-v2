@@ -1,4 +1,5 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { resolveLessonRoom } from "@/lib/sessions/rooms";
 import { NextRequest, NextResponse } from "next/server";
 import type { Session } from "@/lib/types/session";
 import { sessionEndTime, shouldMarkEnded } from "@/lib/types/session";
@@ -180,6 +181,13 @@ export async function PATCH(
           { status: 409 }
         );
       }
+    }
+    // 部屋: 同じ塾の部屋だけ。オンラインにしたら部屋は外す
+    if ("roomId" in updates || updates.format === "online") {
+      const format = (updates.format ?? prevData.format ?? "offline") as "online" | "offline";
+      const room = await resolveLessonRoom(adminDb, auth, "roomId" in updates ? updates.roomId : prevData.roomId, format);
+      if (!room.ok) return NextResponse.json({ error: room.error }, { status: room.status });
+      updates.roomId = room.roomId;
     }
     const nowIso = new Date().toISOString();
     const updatePayload: Record<string, unknown> = { ...updates, updatedAt: nowIso };

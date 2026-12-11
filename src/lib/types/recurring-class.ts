@@ -22,6 +22,8 @@ export interface RecurringClassTemplate {
   startTime: string; // "HH:MM"
   duration?: number | null;
   format?: "online" | "offline";
+  /** 部屋（rooms）。対面のときだけ */
+  roomId?: string | null;
   active: boolean;
   createdByAdminId: string;
   organizationId?: string;
@@ -53,6 +55,7 @@ export interface GenSlot {
   startTime: string;
   duration?: number | null;
   format?: "online" | "offline";
+  roomId?: string | null;
 }
 
 export interface GenPreviewItem {

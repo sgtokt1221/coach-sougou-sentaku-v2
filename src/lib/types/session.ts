@@ -53,6 +53,8 @@ export interface Session {
    * 未設定は対面として扱う。作成APIは必ずどちらかを書く。
    */
   format?: "online" | "offline";
+  /** 部屋（rooms）。対面のときだけ。消した部屋の id が残ることがある（表では「部屋なし」） */
+  roomId?: string | null;
   scheduledAt: string;
   duration?: number;
   notes?: string;
