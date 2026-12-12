@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
-import { Lightbulb, Loader2, Pause, Play, Send } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Lightbulb,
+  Loader2,
+  Pause,
+  Play,
+  Send,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { authFetch } from "@/lib/api/client";
 import { db } from "@/lib/firebase/config";
@@ -300,6 +308,7 @@ export function TeacherBoardCoach({
 /** 先生: 授業中に AI に相談する（うまく教えるため。生徒には見えない） */
 export function TeacherConsult({ sessionId }: { sessionId: string }) {
   const url = `/api/admin/sessions/${sessionId}/board/consult`;
+  const [open, toggle] = useConsultOpen();
   const [messages, setMessages] = useState<BoardCoachMessage[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -341,28 +350,72 @@ export function TeacherConsult({ sessionId }: { sessionId: string }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <h3 className="mr-auto text-sm font-semibold">AI に相談</h3>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={sending}
-          onClick={() => void ask(HINT_QUESTION)}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={`teacher-consult-body-${sessionId}`}
+          onClick={toggle}
+          className="hover:bg-muted -m-1 mr-auto flex min-h-10 flex-1 items-center gap-2 rounded-md p-1 text-left text-sm font-semibold"
         >
-          <Lightbulb className="size-4" />
-          ヒント
-        </Button>
+          {open ? (
+            <ChevronDown className="size-4" />
+          ) : (
+            <ChevronRight className="size-4" />
+          )}
+          AI に相談
+          {!open && messages.length > 0 && (
+            <span className="text-muted-foreground text-xs font-normal">
+              {messages.length}件
+            </span>
+          )}
+        </button>
+        {open && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={sending}
+            onClick={() => void ask(HINT_QUESTION)}
+          >
+            <Lightbulb className="size-4" />
+            ヒント
+          </Button>
+        )}
       </div>
-      <MessageList messages={messages} you="先生" pane />
-      <AskBox
-        id={`teacher-consult-${sessionId}`}
-        draftKey={`teacher-consult-draft:${sessionId}`}
-        placeholder="AI に相談"
-        sending={sending}
-        onSend={ask}
-      />
-      {error && <p className="text-destructive text-sm">{error}</p>}
+      {/* 閉じても取り外さない（打ちかけの相談を残す） */}
+      <div
+        id={`teacher-consult-body-${sessionId}`}
+        className={open ? "space-y-2" : "hidden"}
+      >
+        <MessageList messages={messages} you="先生" pane />
+        <AskBox
+          id={`teacher-consult-${sessionId}`}
+          draftKey={`teacher-consult-draft:${sessionId}`}
+          placeholder="AI に相談"
+          sending={sending}
+          onSend={ask}
+        />
+        {error && <p className="text-destructive text-sm">{error}</p>}
+      </div>
     </div>
   );
+}
+
+const CONSULT_OPEN_KEY = "teacher-consult-open";
+
+/** 相談の窓の開け閉め（端末ごとに覚える） */
+function useConsultOpen() {
+  // 授業の回を読み込んでから描く部品なので、最初からブラウザの値を読める
+  const [open, setOpen] = useState(
+    () =>
+      typeof window === "undefined" ||
+      localStorage.getItem(CONSULT_OPEN_KEY) !== "0"
+  );
+  const toggle = () =>
+    setOpen((v) => {
+      localStorage.setItem(CONSULT_OPEN_KEY, v ? "0" : "1");
+      return !v;
+    });
+  return [open, toggle] as const;
 }
 
 /** 「ヒント」で送る相談（ほかの相談と同じ経路を通す） */
