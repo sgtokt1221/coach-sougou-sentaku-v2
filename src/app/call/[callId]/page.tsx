@@ -9,6 +9,7 @@ import type { CallView } from "@/lib/types/call";
 import { LogoLoader } from "@/components/shared/StartupLoader";
 import { StudentBoardCard } from "@/components/student/StudentBoardCard";
 import { useSessionBoard } from "@/lib/hooks/useSessionBoard";
+import { useLessonPresenceBeat } from "@/lib/hooks/useLessonPresence";
 import { activeBoardItem } from "@/lib/sessions/board";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,8 @@ export default function CallPage({
   const board = useSessionBoard(
     isStudentViewer ? (call?.sessionId ?? null) : null
   );
+  // 授業の通話に入っている間は、相手に「入った」を知らせる
+  useLessonPresenceBeat(call && call.status !== "ended" ? (call.sessionId ?? null) : null);
 
   useEffect(() => {
     if (authLoading || !user) return;

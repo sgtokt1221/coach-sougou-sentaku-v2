@@ -7,6 +7,7 @@ import { Header } from "./Header";
 import { BottomNav } from "./BottomNav";
 import { KeyboardInsetManager } from "./KeyboardInsetManager";
 import { IncomingCallModal } from "@/components/call/IncomingCallModal";
+import { LessonPresenceBanner } from "@/components/sessions/LessonPresenceBanner";
 import { getAppLayoutMode } from "@/lib/ui/app-layout-mode";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +55,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
         >
           <Header />
         </div>
+        {/* 相手が授業に入ったら、どの画面でも出す */}
+        <LessonPresenceBanner />
         {/* scrollOwner:
             - "main"  : 通常ページ。main が縦スクロールを所有。
                         常時スクロールバー(overflow-y-scroll)は PC のみ（スマホで不要な 4px 幅を出さない）。

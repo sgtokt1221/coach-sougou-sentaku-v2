@@ -42,6 +42,8 @@ import { ResearchEvalView } from "@/components/research/ResearchEvalView";
 import { StudentResearchDecide } from "@/components/research/StudentResearchDecide";
 import { StudentResearchLiveInput } from "@/components/research/StudentResearchLiveInput";
 import { JoinSessionCallButton } from "@/components/call/JoinSessionCallButton";
+import { PresenceDot } from "@/components/sessions/LessonPresenceBanner";
+import { useLessonPresence, useLessonPresenceBeat } from "@/lib/hooks/useLessonPresence";
 import type { ResearchEvalResult } from "@/lib/ai/prompts/research";
 import type {
   ResearchCurriculum,
@@ -303,6 +305,10 @@ export default function StudentSessionDetailPage() {
     load();
   }, [load]);
 
+  // 授業の画面を開いている間は、先生に「生徒が入った」を知らせる。先生が入っていればしるしを出す
+  useLessonPresenceBeat(isCoach && session?.studentId ? id : null);
+  const teacherIn = useLessonPresence().some((e) => e.sessionId === id);
+
   if (!isCoach) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-5 lg:py-8">
@@ -440,6 +446,13 @@ export default function StudentSessionDetailPage() {
                 )}
               </div>
             </>
+          )}
+
+          {teacherIn && (
+            <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
+              <PresenceDot className="bg-emerald-500" />
+              先生が入っています
+            </p>
           )}
 
           {/* オンラインの回は、講師が通話を始めるとここに参加ボタンが出る */}

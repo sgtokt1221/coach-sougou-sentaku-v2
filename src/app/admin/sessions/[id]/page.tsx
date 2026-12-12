@@ -80,6 +80,8 @@ import {
 import { SessionReportDialog } from "@/components/admin/SessionReportDialog";
 import { AdminResearchSession } from "@/components/admin/AdminResearchSession";
 import { StartCallButton } from "@/components/call/StartCallButton";
+import { PresenceDot } from "@/components/sessions/LessonPresenceBanner";
+import { useLessonPresence, useLessonPresenceBeat } from "@/lib/hooks/useLessonPresence";
 
 const STATUS_VARIANT: Record<
   SessionStatus,
@@ -264,6 +266,9 @@ export default function AdminSessionDetailPage() {
       : stageForStatus(session?.status);
   // 一度開いたタブは隠すだけにする（書きかけの入力を消さない）
   const visitedStages = useVisitedTabs(stage);
+  // 授業の画面を開いている間は、生徒に「先生が入った」を知らせる。生徒が入っていればしるしを出す
+  useLessonPresenceBeat(session?.studentId ? session.id : null);
+  const studentIn = useLessonPresence().some((e) => e.sessionId === session?.id);
 
   if (loading) {
     return (
@@ -576,6 +581,12 @@ export default function AdminSessionDetailPage() {
                     session.absenceReportedBy === "student" && (
                       <span className="text-rose-600">生徒から連絡</span>
                     )}
+                  {studentIn && (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                      <PresenceDot className="bg-emerald-500" />
+                      生徒が入っています
+                    </span>
+                  )}
                 </div>
               </div>
               {/* スマホは「…」を名前の行に残し、始めるボタンを次の行へ回す */}
