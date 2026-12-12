@@ -7,6 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SharedBoardTextEditor } from "@/components/sessions/SharedBoardTextEditor";
 import { TeacherBoardCoach } from "@/components/sessions/BoardCoach";
 import {
+  NewBoardDocumentDialog,
+  type BoardTarget,
+} from "@/components/admin/NewBoardDocumentDialog";
+import {
   SubmissionPreviewDialog,
   type PreviewTarget,
 } from "@/components/admin/SubmissionPreviewDialog";
@@ -35,6 +39,7 @@ interface BoardResponse {
   questions: BoardQuestion[];
   texts: Record<string, BoardText>;
   documents: BoardDocument[];
+  targets?: BoardTarget[];
 }
 
 interface BoardDocument {
@@ -109,6 +114,7 @@ export function SessionBoardPanel({
   const [actionError, setActionError] = useState<string | null>(null);
   const [applied, setApplied] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [creating, setCreating] = useState(false);
 
   // 「準備」で類題を直してから戻ってきたときに読み直す（タブは取り外さないため）
   useEffect(() => {
@@ -138,6 +144,32 @@ export function SessionBoardPanel({
       setActionError(
         e instanceof Error ? e.message : "生徒の画面を変えられませんでした"
       );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // 書類を新しく作って、そのまま生徒の画面に出す
+  async function createDocument(
+    input: Record<string, unknown>
+  ): Promise<boolean> {
+    setBusy("createDocument");
+    setActionError(null);
+    try {
+      const res = await authFetch(`/api/admin/sessions/${sessionId}/board`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "createDocument", ...input }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "書類を作れませんでした");
+      setCreating(false);
+      await mutate();
+      return true;
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "書類を作れませんでした");
+      setCreating(false);
+      return false;
     } finally {
       setBusy(null);
     }
@@ -296,9 +328,19 @@ export function SessionBoardPanel({
                 })}
               </ul>
             )}
-            {documents.length > 0 && (
+            {
               <div className="space-y-1">
-                <h3 className="text-sm font-semibold">出願書類</h3>
+                <div className="flex items-center gap-2">
+                  <h3 className="flex-1 text-sm font-semibold">出願書類</h3>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy !== null}
+                    onClick={() => setCreating(true)}
+                  >
+                    新規作成
+                  </Button>
+                </div>
                 <ul className="divide-y">
                   {documents.map((d) => {
                     const shownMode =
@@ -358,7 +400,7 @@ export function SessionBoardPanel({
                   })}
                 </ul>
               </div>
-            )}
+            }
             {pastAnswers.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-sm font-semibold">書いた答案</h3>
@@ -383,6 +425,14 @@ export function SessionBoardPanel({
           </>
         )}
       </CardContent>
+      <NewBoardDocumentDialog
+        open={creating}
+        sessionId={sessionId}
+        targets={data?.targets ?? []}
+        busy={busy === "createDocument"}
+        onClose={() => setCreating(false)}
+        onCreate={createDocument}
+      />
       <SubmissionPreviewDialog
         studentId={studentId}
         target={preview}

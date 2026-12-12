@@ -110,28 +110,37 @@ export async function saveBoardCursor(
   );
 }
 
+/**
+ * 答案と、書いている人たちのカーソルの位置（cursors）。購読できない画面（担当でない管理者など）は
+ * これを読み直して追うので、カーソルもここで返す。
+ */
 export async function loadBoardText(
   db: Firestore,
   sessionId: string,
   writer: BoardWriter,
   itemId: string
-): Promise<BoardText> {
+): Promise<BoardText & { cursors?: unknown }> {
   const { item, studentId } = await resolveItem(db, sessionId, writer, itemId);
   const docId = editDocumentId(item);
+  const [mirror, d] = await Promise.all([
+    boardTextRef(db, sessionId, itemId).get(),
+    docId ? db.doc(`documents/${docId}`).get() : Promise.resolve(null),
+  ]);
+  const cursors = mirror.data()?.cursors;
+  const withCursors = <T extends BoardText>(t: T) =>
+    cursors ? { ...t, cursors } : t;
   if (docId) {
-    const d = (await db.doc(`documents/${docId}`).get()).data();
-    if (!d || d.userId !== studentId) {
+    const data = d?.data();
+    if (!data || data.userId !== studentId) {
       throw new BoardError("書類が見つかりません", 404);
     }
-    return {
-      text: typeof d.content === "string" ? d.content : "",
-      rev: typeof d.contentRev === "number" ? d.contentRev : 0,
-      updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : "",
-    };
+    return withCursors({
+      text: typeof data.content === "string" ? data.content : "",
+      rev: typeof data.contentRev === "number" ? data.contentRev : 0,
+      updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : "",
+    });
   }
-  return readBoardText(
-    (await boardTextRef(db, sessionId, itemId).get()).data()
-  );
+  return withCursors(readBoardText(mirror.data()));
 }
 
 export type SaveBoardTextResult =

@@ -291,7 +291,11 @@ export function SharedBoardTextEditor({
       if (stopped) return;
       try {
         const res = await authFetch(url);
-        if (res.ok) receive(readBoardText(await res.json()));
+        if (res.ok) {
+          const json = await res.json();
+          receive(readBoardText(json));
+          setOtherCursor(readRemoteCursor(json, role));
+        }
       } catch {
         /* 次の回でまた読む */
       }
