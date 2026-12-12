@@ -1,16 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/api/client";
-import { ChatPanel, type ChatPanelMessage } from "@/components/shared/ChatPanel";
+import {
+  ChatPanel,
+  type ChatPanelMessage,
+} from "@/components/shared/ChatPanel";
 import type { ResearchCurriculum } from "@/lib/types/research";
 import { usePersistentDraft } from "@/hooks/usePersistentDraft";
-import { DraftSaveIndicator } from "@/components/shared/DraftSaveIndicator";
+import { cn } from "@/lib/utils";
 
 interface Decided {
   domain: string;
@@ -84,9 +84,14 @@ export function StudentResearchDecide() {
       });
       if (!res.ok) throw new Error();
       const data = await res.json();
-      setMessages((m) => [...m, { role: "assistant", content: data.aiMessage ?? "" }]);
+      setMessages((m) => [
+        ...m,
+        { role: "assistant", content: data.aiMessage ?? "" },
+      ]);
       if (data.conversationId) setConversationId(data.conversationId);
-      setSuggested(Array.isArray(data.suggestedDomains) ? data.suggestedDomains : []);
+      setSuggested(
+        Array.isArray(data.suggestedDomains) ? data.suggestedDomains : []
+      );
       if (data.isReady && data.decided) {
         await saveDecision(data.decided);
       }
@@ -113,31 +118,76 @@ export function StudentResearchDecide() {
     }
   };
 
-  if (decided) {
-    return (
-      <Card className="border-teal-200 bg-teal-50/40">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <CheckCircle2 className="size-5 text-emerald-600" />
-            探究テーマが決まりました
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          <p>
-            <span className="text-muted-foreground">分野:</span> {decided.domain}
-          </p>
-          <p>
-            <span className="text-muted-foreground">テーマ:</span> {decided.theme}
-          </p>
-          <p>
-            <span className="text-muted-foreground">ゴール:</span> {decided.goal}
-          </p>
-          <p className="text-muted-foreground">
-            この授業で先生があなたのカリキュラムを作成します。
-          </p>
+  const field = (label: string, value?: string) => (
+    <div className="space-y-1">
+      <p className="text-muted-foreground text-sm">{label}</p>
+      <p
+        className={cn(
+          "bg-muted/60 rounded-xl px-3 py-2.5",
+          !value && "text-muted-foreground"
+        )}
+      >
+        {value || "まだ"}
+      </p>
+    </div>
+  );
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <main className="bg-card overflow-hidden rounded-2xl">
+        <div className="flex items-center gap-3 bg-teal-700 px-4 py-2.5 text-white sm:px-5">
+          <span className="flex-1 font-bold">
+            {decided
+              ? "探究するテーマが決まりました"
+              : "探究するテーマを決めよう"}
+          </span>
+          <span className="text-sm opacity-90">
+            {decisionDraft.status === "saved"
+              ? "保存済み"
+              : decisionDraft.status === "saving"
+                ? "保存中"
+                : decisionDraft.status === "error"
+                  ? "保存できませんでした"
+                  : ""}
+          </span>
+        </div>
+        <div className="p-3 sm:p-4">
+          <ChatPanel
+            className="h-[55vh] border-0 shadow-none"
+            messages={messages}
+            loading={sending}
+            input={input}
+            onInputChange={setInput}
+            onSend={() => send(input)}
+            emptyHint="最近「面白い」「気になる」と思ったことは何ですか？身近なことで大丈夫です。"
+            footer={
+              suggested.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {suggested.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      className="hover:bg-muted h-10 rounded-full border px-4 text-sm"
+                      onClick={() => send(`「${d}」に興味があります`)}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              ) : undefined
+            }
+          />
+        </div>
+      </main>
+      <aside className="bg-card h-fit space-y-3 rounded-2xl p-4">
+        <h2 className="text-base font-bold">決まったこと</h2>
+        {field("分野", decided?.domain)}
+        {field("テーマ", decided?.theme)}
+        {field("ゴール", decided?.goal)}
+        {decided && (
           <Button
             variant="outline"
-            size="sm"
+            className="w-full"
             onClick={() => {
               setDecided(null);
               setMessages([]);
@@ -145,45 +195,8 @@ export function StudentResearchDecide() {
           >
             決め直す
           </Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium">AIと相談して探究するテーマを決めよう</p>
-      <DraftSaveIndicator
-        status={decisionDraft.status}
-        lastSavedAt={decisionDraft.lastSavedAt}
-        restored={decisionDraft.restored}
-        onSaveNow={decisionDraft.saveNow}
-      />
-      <ChatPanel
-        className="h-[55vh]"
-        messages={messages}
-        loading={sending}
-        input={input}
-        onInputChange={setInput}
-        onSend={() => send(input)}
-        emptyHint="最近「面白い」「気になる」と思ったことは何ですか？身近なことで大丈夫です。"
-        footer={
-          suggested.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {suggested.map((d) => (
-                <Badge
-                  key={d}
-                  variant="outline"
-                  className="cursor-pointer hover:bg-accent"
-                  onClick={() => send(`「${d}」に興味があります`)}
-                >
-                  {d}
-                </Badge>
-              ))}
-            </div>
-          ) : undefined
-        }
-      />
+        )}
+      </aside>
     </div>
   );
 }

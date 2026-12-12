@@ -100,6 +100,8 @@ export interface Session {
   sharedSummary?: SessionSummary;
   /** 生徒に届く授業の報告（送ったときの写し。サーバーだけが書く） */
   sharedReport?: import("@/lib/types/session-report").SharedSessionReport;
+  /** 生徒に返すときだけ付く。台本の今日のゴール（prepPlan.goal の写し） */
+  lessonGoal?: string;
   /** 生徒が「次の授業までにやること」にチェックした時刻（todo の id → ISO） */
   studentTodoChecks?: Record<string, string>;
   /**

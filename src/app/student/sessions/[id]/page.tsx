@@ -37,13 +37,24 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { StudentRecordingController } from "@/components/student/StudentRecordingController";
 import { StudentBoardCard } from "@/components/student/StudentBoardCard";
 import { StudentSessionReport } from "@/components/student/StudentSessionReport";
-import SessionArtifactsPanel from "@/components/sessions/SessionArtifactsPanel";
+import {
+  StudentLessonHeader,
+  lessonPhaseOf,
+} from "@/components/student/StudentLessonHeader";
+import {
+  LessonGoalBand,
+  PreviousLessonCard,
+  PreviousTodos,
+  WrittenSincePrevious,
+  useLessonPrep,
+} from "@/components/student/StudentLessonPrep";
 import { ResearchEvalView } from "@/components/research/ResearchEvalView";
 import { StudentResearchDecide } from "@/components/research/StudentResearchDecide";
 import { StudentResearchLiveInput } from "@/components/research/StudentResearchLiveInput";
-import { JoinSessionCallButton } from "@/components/call/JoinSessionCallButton";
-import { PresenceDot } from "@/components/sessions/LessonPresenceBanner";
-import { useLessonPresence, useLessonPresenceBeat } from "@/lib/hooks/useLessonPresence";
+import {
+  useLessonPresence,
+  useLessonPresenceBeat,
+} from "@/lib/hooks/useLessonPresence";
 import type { ResearchEvalResult } from "@/lib/ai/prompts/research";
 import type {
   ResearchCurriculum,
@@ -213,9 +224,7 @@ export default function StudentSessionDetailPage() {
   const loadGroupReviewData = useCallback(async () => {
     try {
       // Load user's essays for submission selection
-      const essaysRes = await authFetch(
-        "/api/essay/history?userId=current"
-      );
+      const essaysRes = await authFetch("/api/essay/history?userId=current");
       if (essaysRes.ok) {
         const essaysData = await essaysRes.json();
         setUserEssays(essaysData.essays || []);
@@ -308,6 +317,11 @@ export default function StudentSessionDetailPage() {
   // 授業の画面を開いている間は、先生に「生徒が入った」を知らせる。先生が入っていればしるしを出す
   useLessonPresenceBeat(isCoach && session?.studentId ? id : null);
   const teacherIn = useLessonPresence().some((e) => e.sessionId === id);
+  const prep = useLessonPrep(
+    isCoach && session && !session.isResearch && session.type !== "group_review"
+      ? id
+      : null
+  );
 
   if (!isCoach) {
     return (
@@ -349,16 +363,168 @@ export default function StudentSessionDetailPage() {
     );
   }
 
+  const absentDialog = (
+    <Dialog open={absentOpen} onOpenChange={setAbsentOpen}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>欠席を連絡しますか？</DialogTitle>
+          <DialogDescription>
+            {new Date(session.scheduledAt).toLocaleString("ja-JP")}{" "}
+            の授業を欠席として連絡します。担当の先生に通知されます。
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => setAbsentOpen(false)}
+            disabled={reporting}
+          >
+            キャンセル
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={reportAbsence}
+            disabled={reporting}
+          >
+            {reporting ? (
+              <Loader2 className="mr-1 size-4 animate-spin" />
+            ) : (
+              <CalendarX className="mr-1 size-4" />
+            )}
+            欠席を連絡する
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+
+  if (session.type !== "group_review") {
+    const phase = lessonPhaseOf(session, teacherIn);
+    return (
+      <div className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-4 lg:py-6">
+        {/* 探究の回は講師がその場で録音するため、生徒側の録音は出さない */}
+        {!session.isResearch && (
+          <StudentRecordingController
+            sessionId={id}
+            teacherName={session.teacherName}
+          />
+        )}
+        <StudentLessonHeader
+          session={session}
+          phase={phase}
+          reporting={reporting}
+          onAbsent={() => setAbsentOpen(true)}
+          onRestore={restoreAttend}
+        />
+
+        {session.isResearch ? (
+          researchActive ? (
+            <div className="space-y-4">
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+                <StudentResearchLiveInput
+                  sessionId={id}
+                  studentUid={session.studentId}
+                  initial={session.researchInputs}
+                  unitLabel={
+                    researchUnit ? `第${researchUnit.order}回` : undefined
+                  }
+                  unitTitle={researchUnit?.title}
+                />
+                <aside className="space-y-4">
+                  {researchUnit && (
+                    <section className="bg-card space-y-3 rounded-2xl p-4">
+                      <h2 className="text-base font-bold">今回やること</h2>
+                      {researchUnit.aim && <p>{researchUnit.aim}</p>}
+                      {researchUnit.research.length > 0 && (
+                        <div className="space-y-1">
+                          <p className="text-muted-foreground text-sm">
+                            調べること
+                          </p>
+                          <ul className="list-disc space-y-0.5 pl-5">
+                            {researchUnit.research.map((r, i) => (
+                              <li key={i}>{r}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {researchUnit.output && (
+                        <div className="space-y-1">
+                          <p className="text-muted-foreground text-sm">
+                            出すもの
+                          </p>
+                          <p>{researchUnit.output}</p>
+                        </div>
+                      )}
+                    </section>
+                  )}
+                  {researchPrevNext.length > 0 && (
+                    <section className="bg-card space-y-2 rounded-2xl p-4">
+                      <h2 className="text-base font-bold">
+                        前回の授業でやること
+                      </h2>
+                      <ul className="list-disc space-y-1 pl-5">
+                        {researchPrevNext.map((it, i) => (
+                          <li key={i}>{it}</li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {session.researchTeacherComment && (
+                    <section className="space-y-1.5 rounded-2xl bg-amber-50 p-4 dark:bg-amber-950/40">
+                      <h2 className="text-base font-bold">先生から</h2>
+                      <p className="whitespace-pre-wrap">
+                        {session.researchTeacherComment}
+                      </p>
+                    </section>
+                  )}
+                </aside>
+              </div>
+              {researchCurrent?.feedback && (
+                <ResearchEvalView
+                  feedback={researchCurrent.feedback}
+                  topic={researchCurrent.topic}
+                />
+              )}
+            </div>
+          ) : (
+            <StudentResearchDecide />
+          )
+        ) : phase === "absent" ? null : phase === "after" &&
+          session.sharedReport ? (
+          <div className="mx-auto max-w-3xl">
+            <StudentSessionReport
+              sessionId={id}
+              report={session.sharedReport}
+              checks={session.studentTodoChecks ?? {}}
+            />
+          </div>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <main className="bg-card overflow-hidden rounded-2xl pb-4">
+              <LessonGoalBand goal={session.lessonGoal} />
+              <div className="px-4 pt-4 empty:hidden sm:px-5">
+                <StudentBoardCard sessionId={id} />
+              </div>
+              {prep?.previousLesson && (
+                <PreviousTodos lesson={prep.previousLesson} />
+              )}
+              {prep && <WrittenSincePrevious data={prep} />}
+            </main>
+            {prep?.previousLesson && (
+              <aside className="space-y-4">
+                <PreviousLessonCard lesson={prep.previousLesson} />
+              </aside>
+            )}
+          </div>
+        )}
+
+        {absentDialog}
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-4 py-5 lg:space-y-6 lg:py-8">
-      {/* 探究セッションは講師がその場で録音するため、生徒側の録音は出さない */}
-      {!session.isResearch && (
-        <StudentRecordingController
-          sessionId={id}
-          teacherName={session.teacherName}
-        />
-      )}
-
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" onClick={() => router.back()}>
           <ArrowLeft className="size-4" />
@@ -366,19 +532,12 @@ export default function StudentSessionDetailPage() {
         <h1 className="text-xl font-bold">セッション詳細</h1>
       </div>
 
-      {!session.isResearch && <StudentBoardCard sessionId={id} />}
-
       {/* Basic Info */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
             <CardTitle className="text-base">基本情報</CardTitle>
             <div className="flex items-center gap-2">
-              {session.isResearch && (
-                <Badge className="border-teal-400 bg-teal-50 text-teal-700">
-                  探究
-                </Badge>
-              )}
               <Badge variant={STATUS_VARIANT[session.status]}>
                 {SESSION_STATUS_LABELS[session.status]}
               </Badge>
@@ -447,188 +606,10 @@ export default function StudentSessionDetailPage() {
               </div>
             </>
           )}
-
-          {teacherIn && (
-            <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
-              <PresenceDot className="bg-emerald-500" />
-              先生が入っています
-            </p>
-          )}
-
-          {/* オンラインの回は、講師が通話を始めるとここに参加ボタンが出る */}
-          <JoinSessionCallButton sessionId={id} />
-
-          {/* 欠席連絡 (1 対 1・予定・未来のみ) */}
-          {session.type !== "group_review" && (
-            <>
-              <Separator />
-              {session.status === "cancelled" ? (
-                session.absenceReportedBy === "student" ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-muted-foreground text-sm">
-                      欠席連絡済みです
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={restoreAttend}
-                      disabled={reporting}
-                    >
-                      {reporting ? (
-                        <Loader2 className="mr-1 size-4 animate-spin" />
-                      ) : (
-                        <CheckCircle className="mr-1 size-4" />
-                      )}
-                      出席に戻す
-                    </Button>
-                  </div>
-                ) : (
-                  <p className="text-muted-foreground text-sm">
-                    欠席（教室で登録）
-                  </p>
-                )
-              ) : session.status === "scheduled" &&
-                new Date(session.scheduledAt) > new Date() ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="text-rose-600 hover:text-rose-700"
-                  onClick={() => setAbsentOpen(true)}
-                >
-                  <CalendarX className="mr-1 size-4" />
-                  欠席連絡
-                </Button>
-              ) : null}
-            </>
-          )}
         </CardContent>
       </Card>
 
-      {/* 探究授業セッション: カリキュラム未作成なら分野決め問答、作成済みなら閲覧ビュー */}
-      {session.isResearch &&
-        session.type !== "group_review" &&
-        (researchActive ? (
-          <div className="space-y-4">
-            <StudentResearchLiveInput
-              sessionId={id}
-              studentUid={session.studentId}
-              initial={session.researchInputs}
-            />
-            {researchUnit && (
-              <Card className="border-teal-200 bg-teal-50/40">
-                <CardHeader>
-                  <CardTitle className="text-base">
-                    今回のテーマ（第{researchUnit.order}回）:{" "}
-                    {researchUnit.title}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-1 text-sm">
-                  <p>
-                    <span className="text-muted-foreground">狙い:</span>{" "}
-                    {researchUnit.aim}
-                  </p>
-                  {researchUnit.research.length > 0 && (
-                    <div>
-                      <span className="text-muted-foreground">
-                        調べてくること:
-                      </span>
-                      <ul className="list-disc space-y-0.5 pl-5">
-                        {researchUnit.research.map((r, i) => (
-                          <li key={i}>{r}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  <p>
-                    <span className="text-muted-foreground">
-                      教えるアウトプット:
-                    </span>{" "}
-                    {researchUnit.output}
-                  </p>
-                </CardContent>
-              </Card>
-            )}
-
-            {researchPrevNext.length > 0 && (
-              <Card className="border-sky-200 bg-sky-50/60">
-                <CardHeader>
-                  <CardTitle className="text-base">
-                    今回の準備（前回の「次回やること」）
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ul className="list-disc space-y-1 pl-5 text-sm">
-                    {researchPrevNext.map((it, i) => (
-                      <li key={i}>{it}</li>
-                    ))}
-                  </ul>
-                </CardContent>
-              </Card>
-            )}
-
-            {researchCurrent?.feedback ? (
-              <ResearchEvalView
-                feedback={researchCurrent.feedback}
-                topic={researchCurrent.topic}
-              />
-            ) : (
-              <Card>
-                <CardContent className="text-muted-foreground py-8 text-center text-sm">
-                  この回の講評はまだありません。授業で先生が発表を記録すると、ここに表示されます。
-                </CardContent>
-              </Card>
-            )}
-
-            {session.researchTeacherComment && (
-              <Card className="border-primary/30">
-                <CardHeader>
-                  <CardTitle className="text-base">
-                    先生からのコメント
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm whitespace-pre-wrap">
-                  {session.researchTeacherComment}
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        ) : (
-          <StudentResearchDecide />
-        ))}
-
-      {/* 欠席連絡 確認ダイアログ */}
-      <Dialog open={absentOpen} onOpenChange={setAbsentOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>欠席を連絡しますか？</DialogTitle>
-            <DialogDescription>
-              {new Date(session.scheduledAt).toLocaleString("ja-JP")}{" "}
-              のセッションを欠席として連絡します。担当の先生に通知されます。
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setAbsentOpen(false)}
-              disabled={reporting}
-            >
-              キャンセル
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={reportAbsence}
-              disabled={reporting}
-            >
-              {reporting ? (
-                <Loader2 className="mr-1 size-4 animate-spin" />
-              ) : (
-                <CalendarX className="mr-1 size-4" />
-              )}
-              欠席を連絡する
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {absentDialog}
 
       {/* Group Review Sections */}
       {session.type === "group_review" && (
@@ -771,14 +752,6 @@ export default function StudentSessionDetailPage() {
             </Card>
           )}
         </>
-      )}
-
-      {/* 前回〜今回の取り組み（通常コーチングセッションのみ。探究・グループは出さない） */}
-      {session.type !== "group_review" && !session.isResearch && (
-        <SessionArtifactsPanel
-          endpoint={`/api/student/sessions/${id}/artifacts`}
-          studentView
-        />
       )}
 
       {/* 講師が送った授業のふりかえり（送ったときの写し） */}
