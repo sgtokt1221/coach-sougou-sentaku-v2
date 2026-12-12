@@ -3,15 +3,16 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import {
-  ChevronDown,
-  ChevronRight,
   Lightbulb,
   Loader2,
   Pause,
   Play,
   Send,
+  Sparkles,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { authFetch } from "@/lib/api/client";
 import { db } from "@/lib/firebase/config";
 import {
@@ -305,13 +306,18 @@ export function TeacherBoardCoach({
   );
 }
 
-/** 先生: 授業中に AI に相談する（うまく教えるため。生徒には見えない） */
+/**
+ * 先生: 授業中に AI に相談する（うまく教えるため。生徒には見えない）。
+ * 右下の球のボタンで開け閉めする。閉じても取り外さない（打ちかけの相談と会話を残す）。
+ */
 export function TeacherConsult({ sessionId }: { sessionId: string }) {
   const url = `/api/admin/sessions/${sessionId}/board/consult`;
-  const [open, toggle] = useConsultOpen();
+  const [open, setOpen] = useConsultOpen();
   const [messages, setMessages] = useState<BoardCoachMessage[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const panelId = `teacher-consult-panel-${sessionId}`;
+  const inputId = `teacher-consult-${sessionId}`;
 
   useEffect(() => {
     let stopped = false;
@@ -347,29 +353,32 @@ export function TeacherConsult({ sessionId }: { sessionId: string }) {
     }
   }
 
+  const show = (v: boolean) => {
+    setOpen(v);
+    if (v)
+      requestAnimationFrame(() => document.getElementById(inputId)?.focus());
+  };
+
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={`teacher-consult-body-${sessionId}`}
-          onClick={toggle}
-          className="hover:bg-muted -m-1 mr-auto flex min-h-10 flex-1 items-center gap-2 rounded-md p-1 text-left text-sm font-semibold"
-        >
-          {open ? (
-            <ChevronDown className="size-4" />
-          ) : (
-            <ChevronRight className="size-4" />
-          )}
-          AI に相談
-          {!open && messages.length > 0 && (
-            <span className="text-muted-foreground text-xs font-normal">
-              {messages.length}件
-            </span>
-          )}
-        </button>
-        {open && (
+    <>
+      <section
+        id={panelId}
+        aria-label="AI に相談"
+        aria-hidden={!open}
+        inert={!open}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") show(false);
+        }}
+        className={cn(
+          "bg-background fixed right-4 z-40 w-[min(24rem,calc(100vw-2rem))] origin-bottom-right space-y-2 rounded-2xl border p-3 shadow-2xl transition-[opacity,transform] duration-200 sm:right-6",
+          "bottom-[calc(var(--app-bottom-nav-offset,0px)+6rem)]",
+          open
+            ? "translate-y-0 scale-100 opacity-100"
+            : "pointer-events-none translate-y-2 scale-95 opacity-0"
+        )}
+      >
+        <div className="flex items-center gap-2">
+          <h3 className="mr-auto text-sm font-semibold">AI に相談</h3>
           <Button
             size="sm"
             variant="outline"
@@ -379,43 +388,60 @@ export function TeacherConsult({ sessionId }: { sessionId: string }) {
             <Lightbulb className="size-4" />
             ヒント
           </Button>
-        )}
-      </div>
-      {/* 閉じても取り外さない（打ちかけの相談を残す） */}
-      <div
-        id={`teacher-consult-body-${sessionId}`}
-        className={open ? "space-y-2" : "hidden"}
-      >
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="閉じる"
+            onClick={() => show(false)}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
         <MessageList messages={messages} you="先生" pane />
         <AskBox
-          id={`teacher-consult-${sessionId}`}
+          id={inputId}
           draftKey={`teacher-consult-draft:${sessionId}`}
           placeholder="AI に相談"
           sending={sending}
           onSend={ask}
         />
         {error && <p className="text-destructive text-sm">{error}</p>}
-      </div>
-    </div>
+      </section>
+      <button
+        type="button"
+        aria-label={open ? "AI に相談を閉じる" : "AI に相談"}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => show(!open)}
+        className="consult-orb fixed right-4 bottom-[calc(var(--app-bottom-nav-offset,0px)+1.25rem)] z-40 sm:right-6"
+      >
+        {sending ? (
+          <Loader2 className="relative size-6 animate-spin" />
+        ) : open ? (
+          <X className="relative size-6" />
+        ) : (
+          <Sparkles className="relative size-6" />
+        )}
+      </button>
+    </>
   );
 }
 
 const CONSULT_OPEN_KEY = "teacher-consult-open";
 
-/** 相談の窓の開け閉め（端末ごとに覚える） */
+/** 相談の窓の開け閉め（端末ごとに覚える。初めては閉じておく） */
 function useConsultOpen() {
   // 授業の回を読み込んでから描く部品なので、最初からブラウザの値を読める
   const [open, setOpen] = useState(
     () =>
-      typeof window === "undefined" ||
-      localStorage.getItem(CONSULT_OPEN_KEY) !== "0"
+      typeof window !== "undefined" &&
+      localStorage.getItem(CONSULT_OPEN_KEY) === "1"
   );
-  const toggle = () =>
-    setOpen((v) => {
-      localStorage.setItem(CONSULT_OPEN_KEY, v ? "0" : "1");
-      return !v;
-    });
-  return [open, toggle] as const;
+  const set = (v: boolean) => {
+    localStorage.setItem(CONSULT_OPEN_KEY, v ? "1" : "0");
+    setOpen(v);
+  };
+  return [open, set] as const;
 }
 
 /** 「ヒント」で送る相談（ほかの相談と同じ経路を通す） */

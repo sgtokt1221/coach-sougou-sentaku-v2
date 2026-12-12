@@ -846,12 +846,6 @@ export default function AdminSessionDetailPage() {
               </LazyKeepTabsContent>
             </div>
             <aside className="min-w-0 space-y-6">
-              {/* 先生の AI 相談。答案の欄の横に置き、下へ送っても見えるように貼り付ける */}
-              {stage === "class" && session.studentId && (
-                <Card className="gap-0 p-3 xl:sticky xl:top-[13rem] xl:z-10">
-                  <TeacherConsult sessionId={id} />
-                </Card>
-              )}
               {studentLoading ? (
                 <Card>
                   <CardHeader>
@@ -889,6 +883,11 @@ export default function AdminSessionDetailPage() {
               )}
             </aside>
           </div>
+        )}
+
+        {/* 先生の AI 相談。右下の球で開け閉めする */}
+        {stage === "class" && session.studentId && (
+          <TeacherConsult sessionId={id} />
         )}
 
         {session.studentId && (
