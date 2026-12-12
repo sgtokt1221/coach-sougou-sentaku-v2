@@ -14,6 +14,17 @@ import {
 /** 授業中に先生が出した問題と答案。出していないときは何も出さない */
 export function StudentBoardCard({ sessionId }: { sessionId: string }) {
   const board = useSessionBoard(sessionId);
+  return <StudentBoardView sessionId={sessionId} board={board} />;
+}
+
+/** 読み込み済みの板を出す（出しているかどうかを呼ぶ側でも使うとき） */
+export function StudentBoardView({
+  sessionId,
+  board,
+}: {
+  sessionId: string;
+  board: ReturnType<typeof useSessionBoard>;
+}) {
   const item = activeBoardItem(board);
   const flushRef = useRef<(() => Promise<void>) | null>(null);
   if (!item) return null;

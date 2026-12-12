@@ -101,7 +101,8 @@ export function StudentLessonHeader({
       </Button>
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-lg leading-tight font-bold">
-          {session.teacherName}先生との{session.isResearch ? "探究" : "授業"}
+          {session.teacherName ? `${session.teacherName}先生との` : ""}
+          {session.isResearch ? "探究" : "授業"}
         </h1>
         <p className="text-muted-foreground text-sm">{lessonWhen(session)}</p>
       </div>

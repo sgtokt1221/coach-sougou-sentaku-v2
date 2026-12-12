@@ -35,7 +35,9 @@ import {
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StudentRecordingController } from "@/components/student/StudentRecordingController";
-import { StudentBoardCard } from "@/components/student/StudentBoardCard";
+import { StudentBoardView } from "@/components/student/StudentBoardCard";
+import { useSessionBoard } from "@/lib/hooks/useSessionBoard";
+import { activeBoardItem } from "@/lib/sessions/board";
 import { StudentSessionReport } from "@/components/student/StudentSessionReport";
 import {
   StudentLessonHeader,
@@ -317,6 +319,11 @@ export default function StudentSessionDetailPage() {
   // 授業の画面を開いている間は、先生に「生徒が入った」を知らせる。先生が入っていればしるしを出す
   useLessonPresenceBeat(isCoach && session?.studentId ? id : null);
   const teacherIn = useLessonPresence().some((e) => e.sessionId === id);
+  const board = useSessionBoard(
+    isCoach && session && !session.isResearch && session.type !== "group_review"
+      ? id
+      : null
+  );
   const prep = useLessonPrep(
     isCoach && session && !session.isResearch && session.type !== "group_review"
       ? id
@@ -499,23 +506,47 @@ export default function StudentSessionDetailPage() {
             />
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-            <main className="bg-card overflow-hidden rounded-2xl pb-4">
-              <LessonGoalBand goal={session.lessonGoal} />
-              <div className="px-4 pt-4 empty:hidden sm:px-5">
-                <StudentBoardCard sessionId={id} />
+          (() => {
+            // 出すものが無い欄は枠ごと出さない（空の白い枠だけが残って、読み込み中に見える）
+            const prev = prep?.previousLesson ?? null;
+            const showBoard = !!activeBoardItem(board);
+            const showTodos = (prev?.todos.length ?? 0) > 0;
+            const showWritten =
+              !!prep &&
+              prep.artifacts.essays.length +
+                prep.artifacts.documents.length +
+                prep.artifacts.interviews.length >
+                0;
+            const showMain =
+              !!session.lessonGoal || showBoard || showTodos || showWritten;
+            const showPrevCard = !!prev && (!!prev.overview || !!prev.verdict);
+            if (!showMain && !showPrevCard) return null;
+            if (!showMain && prev)
+              return (
+                <div className="max-w-md">
+                  <PreviousLessonCard lesson={prev} />
+                </div>
+              );
+            return (
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <main className="bg-card overflow-hidden rounded-2xl pb-4">
+                  <LessonGoalBand goal={session.lessonGoal} />
+                  {showBoard && (
+                    <div className="px-4 pt-4 sm:px-5">
+                      <StudentBoardView sessionId={id} board={board} />
+                    </div>
+                  )}
+                  {prev && showTodos && <PreviousTodos lesson={prev} />}
+                  {prep && showWritten && <WrittenSincePrevious data={prep} />}
+                </main>
+                {showPrevCard && prev && (
+                  <aside className="space-y-4">
+                    <PreviousLessonCard lesson={prev} />
+                  </aside>
+                )}
               </div>
-              {prep?.previousLesson && (
-                <PreviousTodos lesson={prep.previousLesson} />
-              )}
-              {prep && <WrittenSincePrevious data={prep} />}
-            </main>
-            {prep?.previousLesson && (
-              <aside className="space-y-4">
-                <PreviousLessonCard lesson={prep.previousLesson} />
-              </aside>
-            )}
-          </div>
+            );
+          })()
         )}
 
         {absentDialog}
