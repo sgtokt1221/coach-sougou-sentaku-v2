@@ -1,5 +1,6 @@
 "use client";
 
+import { useSWRConfig } from "swr";
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Check, Pencil, Printer, Sparkles } from "lucide-react";
@@ -30,6 +31,7 @@ export function SessionPracticeQuestionsCard({
   version,
 }: Props) {
   const [editing, setEditing] = useState(false);
+  const { mutate } = useSWRConfig();
   const save = useCallback(
     async (qs: PracticeQuestion[], v: VersionRef) => {
       await versionedSave(
@@ -37,8 +39,10 @@ export function SessionPracticeQuestionsCard({
         { practiceQuestions: qs },
         v
       );
+      // 同じ画面の「生徒の画面」の類題の一覧を読み直す
+      void mutate(`/api/admin/sessions/${sessionId}/board`);
     },
-    [sessionId]
+    [sessionId, mutate]
   );
   const reload = useCallback(async () => {
     const s = await fetchSessionForEdit(sessionId);
@@ -47,8 +51,12 @@ export function SessionPracticeQuestionsCard({
       version: s.fieldVersions?.practiceQuestions,
     };
   }, [sessionId]);
-  const { value, setValue, autosave, reload: reloadFromServer } =
-    useVersionedField(questions, version, save, reload);
+  const {
+    value,
+    setValue,
+    autosave,
+    reload: reloadFromServer,
+  } = useVersionedField(questions, version, save, reload);
 
   return (
     <Card>
@@ -76,7 +84,12 @@ export function SessionPracticeQuestionsCard({
                 <Pencil className="mr-1 size-3" />
                 編集
               </Button>
-              <Button asChild variant="outline" size="sm" className="cursor-pointer">
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="cursor-pointer"
+              >
                 <Link
                   href={`/admin/sessions/${sessionId}/practice-sheet?mode=both`}
                   target="_blank"

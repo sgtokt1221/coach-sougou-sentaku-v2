@@ -21,7 +21,10 @@ import { cn } from "@/lib/utils";
 type StageKey = WeaknessReminderLevel | "none";
 
 /** 段階ごとの面の色（ベタ塗り）。札は濃く、カードは淡く */
-const STAGE_STYLE: Record<StageKey, { card: string; chip: string; dot: string }> = {
+const STAGE_STYLE: Record<
+  StageKey,
+  { card: string; chip: string; dot: string }
+> = {
   critical: {
     card: "bg-rose-100 text-rose-950 dark:bg-rose-950/50 dark:text-rose-50",
     chip: "bg-rose-600 text-white",
@@ -65,16 +68,10 @@ interface ListResponse {
 }
 
 /**
- * 生徒の課題（弱点DB）。準備タブでは全部を直せる形、授業タブでは compact で上位だけ。
+ * 生徒の課題（弱点DB）。授業の画面で、呼び名・段階・解決をその場で直す。
  * 呼び名・段階・非表示は講師の項目として保存し、数え方（area）は変えない。
  */
-export function SessionWeaknessPanel({
-  studentId,
-  compact = false,
-}: {
-  studentId: string;
-  compact?: boolean;
-}) {
+export function SessionWeaknessPanel({ studentId }: { studentId: string }) {
   const url = `/api/admin/students/${studentId}/weaknesses`;
   const { data, error, isLoading, mutate } = useAuthSWR<ListResponse>(url);
   const reload = useCallback(async () => {
@@ -89,41 +86,6 @@ export function SessionWeaknessPanel({
     stage: s,
     n: visible.filter((w) => w.stage === s).length,
   })).filter((c) => c.n > 0);
-
-  if (compact) {
-    const top = visible.filter((w) => w.stage !== "resolved").slice(0, 4);
-    if (!data || top.length === 0) return null;
-    return (
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">この生徒の課題</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-2 sm:grid-cols-2">
-          {top.map((w) => (
-            <div
-              key={w.id}
-              className={cn("rounded-lg px-3 py-2", STAGE_STYLE[w.stage ?? "none"].card)}
-            >
-              <div className="flex items-center gap-2">
-                <span
-                  className={cn(
-                    "rounded px-1.5 py-0.5 text-[11px] font-semibold",
-                    STAGE_STYLE[w.stage ?? "none"].chip
-                  )}
-                >
-                  {stageLabel(w.stage)}
-                </span>
-                <span className="text-sm font-semibold">{w.name}</span>
-              </div>
-              {w.studentQuote && (
-                <p className="mt-1 line-clamp-2 text-sm">「{w.studentQuote.text}」</p>
-              )}
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-    );
-  }
 
   return (
     <Card>
@@ -159,7 +121,9 @@ export function SessionWeaknessPanel({
         ) : (
           <>
             {visible.length === 0 && (
-              <p className="text-muted-foreground text-sm">まだ課題はありません</p>
+              <p className="text-muted-foreground text-sm">
+                まだ課題はありません
+              </p>
             )}
             <div className="grid gap-3">
               {visible.map((w) => (
@@ -207,13 +171,18 @@ function HitDots({ hits }: { hits: number[] | null }) {
     return <span className="text-xs opacity-70">提出の記録なし</span>;
   }
   return (
-    <span className="flex items-center gap-1" aria-label={`直近${hits.length}回のうち${hits.filter(Boolean).length}回指摘`}>
+    <span
+      className="flex items-center gap-1"
+      aria-label={`直近${hits.length}回のうち${hits.filter(Boolean).length}回指摘`}
+    >
       {hits.map((h, i) => (
         <span
           key={i}
           className={cn(
             "size-2.5 rounded-full border-2",
-            h ? "border-current bg-current" : "border-current bg-transparent opacity-50"
+            h
+              ? "border-current bg-current"
+              : "border-current bg-transparent opacity-50"
           )}
         />
       ))}
@@ -247,7 +216,10 @@ function WeaknessCard({
     const fresh = ((await res.json()) as ListResponse).items.find(
       (w) => w.id === item.id
     );
-    return { value: fresh?.displayName ?? "", version: fresh?.version ?? undefined };
+    return {
+      value: fresh?.displayName ?? "",
+      version: fresh?.version ?? undefined,
+    };
   }, [onChanged, studentId, item.id]);
   const name = useVersionedField(
     item.displayName ?? "",
@@ -276,9 +248,20 @@ function WeaknessCard({
   const style = STAGE_STYLE[stageKey];
 
   return (
-    <div className={cn("rounded-xl px-4 py-3", style.card, item.hidden && "opacity-70")}>
+    <div
+      className={cn(
+        "rounded-xl px-4 py-3",
+        style.card,
+        item.hidden && "opacity-70"
+      )}
+    >
       <div className="flex flex-wrap items-center gap-2">
-        <span className={cn("rounded-md px-2 py-0.5 text-xs font-semibold", style.chip)}>
+        <span
+          className={cn(
+            "rounded-md px-2 py-0.5 text-xs font-semibold",
+            style.chip
+          )}
+        >
           {stageLabel(item.stage)}
         </span>
         {renaming ? (
@@ -299,7 +282,9 @@ function WeaknessCard({
             autoFocus
           />
         ) : (
-          <span className="text-base font-semibold">{name.value.trim() || item.area}</span>
+          <span className="text-base font-semibold">
+            {name.value.trim() || item.area}
+          </span>
         )}
         {item.overridden && (
           <span className="rounded border border-current px-1.5 text-[11px] opacity-80">
@@ -319,7 +304,9 @@ function WeaknessCard({
         )}
       </p>
       {item.lastExample && (
-        <p className="mt-1 line-clamp-2 text-xs opacity-75">{item.lastExample}</p>
+        <p className="mt-1 line-clamp-2 text-xs opacity-75">
+          {item.lastExample}
+        </p>
       )}
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -332,7 +319,11 @@ function WeaknessCard({
             setRenaming((v) => !v);
           }}
         >
-          {renaming ? <Check className="mr-1 size-3.5" /> : <Pencil className="mr-1 size-3.5" />}
+          {renaming ? (
+            <Check className="mr-1 size-3.5" />
+          ) : (
+            <Pencil className="mr-1 size-3.5" />
+          )}
           {renaming ? "閉じる" : "名前を直す"}
         </Button>
         {/* 段階は提出から決まる。講師が触るのは「解決」だけ（取り消すと提出から決める段階に戻る） */}
@@ -390,7 +381,12 @@ function WeaknessCard({
       {message && (
         <div className="mt-2 flex items-center gap-2 text-sm text-rose-700">
           {message}
-          <Button size="sm" variant="outline" className="h-7" onClick={() => void onChanged()}>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7"
+            onClick={() => void onChanged()}
+          >
             読み込み直す
           </Button>
         </div>
@@ -423,11 +419,14 @@ function AddWeaknessForm({
     setBusy(true);
     setError(null);
     try {
-      const res = await authFetch(`/api/admin/students/${studentId}/weaknesses`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ area }),
-      });
+      const res = await authFetch(
+        `/api/admin/students/${studentId}/weaknesses`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ area }),
+        }
+      );
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error ?? "追加できませんでした");
       setText("");
@@ -456,8 +455,16 @@ function AddWeaknessForm({
           maxLength={100}
           className="h-9"
         />
-        <Button size="sm" onClick={() => void add()} disabled={busy || !text.trim()}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+        <Button
+          size="sm"
+          onClick={() => void add()}
+          disabled={busy || !text.trim()}
+        >
+          {busy ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Plus className="size-4" />
+          )}
           追加
         </Button>
       </div>

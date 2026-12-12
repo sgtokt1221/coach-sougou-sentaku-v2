@@ -46,7 +46,7 @@ const fmtDateTime = (iso: string) => {
       });
 };
 
-/** 指導のまとめ（準備タブ）。4つの欄は打ち終わりで自動保存する */
+/** 指導のまとめ（授業タブ）。4つの欄は打ち終わりで自動保存する */
 export function CoachingSummaryCard({ studentId }: { studentId: string }) {
   const key = coachingSummaryKey(studentId);
   const { data, error, isLoading, mutate } = useAuthSWR<{ summary: CoachingSummary }>(key);

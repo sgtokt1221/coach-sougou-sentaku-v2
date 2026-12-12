@@ -131,7 +131,7 @@ export function SessionBoardPanel({
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [creating, setCreating] = useState(false);
 
-  // 「準備」で類題を直してから戻ってきたときに読み直す（タブは取り外さないため）
+  // 「振り返り」から戻ってきたときに読み直す（タブは取り外さないため）
   useEffect(() => {
     if (active) void mutate();
   }, [active, mutate]);

@@ -64,7 +64,6 @@ import { SessionStudentDossier } from "@/components/admin/SessionStudentDossier"
 import { SessionTranscriptCard } from "@/components/admin/SessionTranscriptCard";
 import { PreviousSessionDebriefCard } from "@/components/admin/PreviousSessionDebriefCard";
 import { SessionLifecycleBar } from "@/components/admin/SessionLifecycleBar";
-import { SessionClassScript } from "@/components/admin/SessionClassScript";
 import { SessionWeaknessPanel } from "@/components/admin/SessionWeaknessPanel";
 import { CoachingSummaryCard } from "@/components/admin/CoachingSummaryCard";
 import { CoachingProposalCard } from "@/components/admin/CoachingProposalCard";
@@ -108,9 +107,8 @@ function scoreColor(total: number, max = 50): string {
   return "text-rose-600 dark:text-rose-400";
 }
 
-type Stage = "prep" | "class" | "review";
+type Stage = "class" | "review";
 const STAGES: { value: Stage; label: string }[] = [
-  { value: "prep", label: "準備" },
   { value: "class", label: "授業" },
   { value: "review", label: "振り返り" },
 ];
@@ -122,9 +120,7 @@ function shortDayLabel(date: string): string {
 }
 
 function stageForStatus(status?: SessionStatus): Stage {
-  if (status === "in_progress") return "class";
-  if (status === "completed") return "review";
-  return "prep";
+  return status === "completed" ? "review" : "class";
 }
 
 export default function AdminSessionDetailPage() {
@@ -749,16 +745,11 @@ export default function AdminSessionDetailPage() {
             {/* min-w-0: グリッド子が中の長文・図で膨らむのを防ぐ */}
             <div className="min-w-0">
               <LazyKeepTabsContent
-                value="prep"
-                visited={visitedStages.has("prep")}
+                value="class"
+                visited={visitedStages.has("class")}
                 className="space-y-6 pt-2"
               >
-                {session.studentId && (
-                  <SessionWeaknessPanel studentId={session.studentId} />
-                )}
-                {session.studentId && (
-                  <CoachingSummaryCard studentId={session.studentId} />
-                )}
+                {/* 授業の前も最中も同じ画面。引き継ぎ→台本→課題→生徒の画面→類題→まとめ→メモ */}
                 <PreviousSessionDebriefCard sessionId={id} />
                 <LessonPrepSection
                   sessionId={id}
@@ -786,22 +777,7 @@ export default function AdminSessionDetailPage() {
                   }
                 />
                 {session.studentId && (
-                  <SessionPracticeQuestionsCard
-                    sessionId={id}
-                    studentId={session.studentId}
-                    questions={session.practiceQuestions ?? []}
-                    version={session.fieldVersions?.practiceQuestions}
-                  />
-                )}
-              </LazyKeepTabsContent>
-              <LazyKeepTabsContent
-                value="class"
-                visited={visitedStages.has("class")}
-                className="space-y-6 pt-2"
-              >
-                <SessionClassScript plan={session.prepPlan} />
-                {session.studentId && (
-                  <SessionWeaknessPanel studentId={session.studentId} compact />
+                  <SessionWeaknessPanel studentId={session.studentId} />
                 )}
                 {session.studentId && !session.isResearch && (
                   <SessionBoardPanel
@@ -810,6 +786,17 @@ export default function AdminSessionDetailPage() {
                     active={stage === "class"}
                     essays={student?.essays ?? []}
                   />
+                )}
+                {session.studentId && (
+                  <SessionPracticeQuestionsCard
+                    sessionId={id}
+                    studentId={session.studentId}
+                    questions={session.practiceQuestions ?? []}
+                    version={session.fieldVersions?.practiceQuestions}
+                  />
+                )}
+                {session.studentId && (
+                  <CoachingSummaryCard studentId={session.studentId} />
                 )}
                 {memoCard}
               </LazyKeepTabsContent>
