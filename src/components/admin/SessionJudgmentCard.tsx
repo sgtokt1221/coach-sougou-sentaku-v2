@@ -84,6 +84,7 @@ export function SessionJudgmentCard({
     hasBoard?: boolean;
   }>(key);
   const [creating, setCreating] = useState(false);
+  const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
   const create = async () => {
@@ -145,114 +146,138 @@ export function SessionJudgmentCard({
           )
         ) : (
           <>
-            {(view.truncated || !view.speakerSeparated) && (
-              <div className="flex flex-wrap gap-2">
-                {view.truncated && (
-                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
-                    文字起こしが長いため途中まで判定
-                  </span>
-                )}
-                {!view.speakerSeparated && (
-                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
-                    講師と生徒の声が分かれていない録音
-                  </span>
-                )}
+            {view.goal && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={cn(
+                    "rounded-lg px-3 py-0.5 text-[15px] font-bold",
+                    MARK_TONE[view.goal.verdict]
+                  )}
+                >
+                  {JUDGMENT_MARK[view.goal.verdict]} {JUDGMENT_LABEL[view.goal.verdict]}
+                </span>
+                <p className="min-w-0 flex-1 font-bold">{view.goal.text}</p>
               </div>
             )}
-
-            {view.goal && (
-              <section className={cn("rounded-xl p-3", TONE[view.goal.verdict])}>
-                <div className="flex items-start gap-3">
-                  <Mark v={view.goal.verdict} size="lg" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-muted-foreground text-xs font-semibold">ゴール</p>
-                    <p className="text-sm font-semibold">{view.goal.text}</p>
-                    <p className="mt-0.5 text-sm font-bold">{JUDGMENT_LABEL[view.goal.verdict]}</p>
-                  </div>
-                </div>
-                {view.goal.elements.length > 1 && (
-                  <ul className="mt-2 space-y-1">
-                    {view.goal.elements.map((e, i) => (
-                      <li key={i} className="flex items-start gap-2 text-sm">
-                        <Mark v={e.verdict} />
-                        <span>
-                          <span className="font-medium">{e.label}</span>
-                          {e.note && <span className="text-muted-foreground">（{e.note}）</span>}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p className="text-muted-foreground mt-2 text-xs">{view.goal.reason}</p>
-                <ItemEditor
-                  sessionId={sessionId}
-                  target="goal"
-                  verdict={view.goal.verdict}
-                  aiVerdict={judgment!.ai!.goal!.verdict}
-                  advice={view.goal.advice}
-                  version={judgment!.edits.goal?.editedAt}
-                  reload={reload}
-                />
-              </section>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <p className="text-sm font-semibold">問いかけへの答え</p>
+            <div className="flex flex-wrap items-center gap-2">
               {counts
                 .filter(([, n]) => n > 0)
                 .map(([v, n]) => (
                   <span
                     key={v}
-                    className={cn("rounded-full px-2 py-0.5 text-xs font-bold", MARK_TONE[v])}
+                    className={cn("rounded-lg px-2.5 py-0.5 text-sm font-bold", MARK_TONE[v])}
                   >
-                    {v === "not_asked" ? "聞いていない" : v === "unknown" ? "分からない" : JUDGMENT_MARK[v]}
+                    {v === "not_asked" ? "聞いていない" : v === "unknown" ? "分からない" : JUDGMENT_MARK[v]}{" "}
                     {n}
                   </span>
                 ))}
+              <Button
+                variant="link"
+                className="h-9 px-1 font-bold"
+                aria-expanded={open}
+                onClick={() => setOpen((o) => !o)}
+              >
+                {open ? "閉じる" : "問いかけへの答えを見る"}
+              </Button>
             </div>
+            {/* 閉じても取り外さない（印とひとことの自動保存を保つ） */}
+            <div hidden={!open} className="space-y-3 border-t pt-3">
+              {(view.truncated || !view.speakerSeparated) && (
+                <div className="flex flex-wrap gap-2">
+                  {view.truncated && (
+                    <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                      文字起こしが長いため途中まで判定
+                    </span>
+                  )}
+                  {!view.speakerSeparated && (
+                    <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                      講師と生徒の声が分かれていない録音
+                    </span>
+                  )}
+                </div>
+              )}
 
-            <ol className="space-y-2">
-              {view.questions.map((q) => (
-                <li key={q.index} className={cn("rounded-xl p-3", TONE[q.verdict])}>
+              {view.goal && (
+                <section className={cn("rounded-xl p-3", TONE[view.goal.verdict])}>
                   <div className="flex items-start gap-3">
-                    <Mark v={q.verdict} />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p className="text-sm font-semibold">{q.text}</p>
-                      {q.studentQuote && (
-                        <p className="text-sm">
-                          「{q.studentQuote}」
-                          {q.quoteSource === "written" && (
-                            <span className="bg-muted text-muted-foreground ml-1 rounded px-1.5 py-0.5 text-xs">
-                              板に書いた文
-                            </span>
-                          )}
-                          {!q.quoteVerified && (
-                            <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-700">
-                              文字起こしに見当たらない
-                            </span>
-                          )}
-                        </p>
-                      )}
-                      <p className="text-muted-foreground text-xs">
-                        {q.atSec !== null && <span className="mr-2 tabular-nums">{mmss(q.atSec)}</span>}
-                        {q.reason}
-                      </p>
+                    <Mark v={view.goal.verdict} size="lg" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-muted-foreground text-xs font-semibold">ゴール</p>
+                      <p className="text-sm font-semibold">{view.goal.text}</p>
+                      <p className="mt-0.5 text-sm font-bold">{JUDGMENT_LABEL[view.goal.verdict]}</p>
                     </div>
                   </div>
+                  {view.goal.elements.length > 1 && (
+                    <ul className="mt-2 space-y-1">
+                      {view.goal.elements.map((e, i) => (
+                        <li key={i} className="flex items-start gap-2 text-sm">
+                          <Mark v={e.verdict} />
+                          <span>
+                            <span className="font-medium">{e.label}</span>
+                            {e.note && <span className="text-muted-foreground">（{e.note}）</span>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="text-muted-foreground mt-2 text-xs">{view.goal.reason}</p>
                   <ItemEditor
                     sessionId={sessionId}
-                    target={q.index}
-                    verdict={q.verdict}
-                    aiVerdict={judgment!.ai!.questions.find((x) => x.index === q.index)!.verdict}
-                    advice={q.advice}
-                    version={
-                      q.edited ? judgment!.edits[judgmentEditKey(q.index)]?.editedAt : undefined
-                    }
+                    target="goal"
+                    verdict={view.goal.verdict}
+                    aiVerdict={judgment!.ai!.goal!.verdict}
+                    advice={view.goal.advice}
+                    version={judgment!.edits.goal?.editedAt}
                     reload={reload}
                   />
-                </li>
-              ))}
-            </ol>
+                </section>
+              )}
+
+              <p className="pt-1 text-sm font-semibold">問いかけへの答え</p>
+
+              <ol className="space-y-2">
+                {view.questions.map((q) => (
+                  <li key={q.index} className={cn("rounded-xl p-3", TONE[q.verdict])}>
+                    <div className="flex items-start gap-3">
+                      <Mark v={q.verdict} />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-sm font-semibold">{q.text}</p>
+                        {q.studentQuote && (
+                          <p className="text-sm">
+                            「{q.studentQuote}」
+                            {q.quoteSource === "written" && (
+                              <span className="bg-muted text-muted-foreground ml-1 rounded px-1.5 py-0.5 text-xs">
+                                板に書いた文
+                              </span>
+                            )}
+                            {!q.quoteVerified && (
+                              <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-700">
+                                文字起こしに見当たらない
+                              </span>
+                            )}
+                          </p>
+                        )}
+                        <p className="text-muted-foreground text-xs">
+                          {q.atSec !== null && <span className="mr-2 tabular-nums">{mmss(q.atSec)}</span>}
+                          {q.reason}
+                        </p>
+                      </div>
+                    </div>
+                    <ItemEditor
+                      sessionId={sessionId}
+                      target={q.index}
+                      verdict={q.verdict}
+                      aiVerdict={judgment!.ai!.questions.find((x) => x.index === q.index)!.verdict}
+                      advice={q.advice}
+                      version={
+                        q.edited ? judgment!.edits[judgmentEditKey(q.index)]?.editedAt : undefined
+                      }
+                      reload={reload}
+                    />
+                  </li>
+                ))}
+              </ol>
+            </div>
           </>
         )}
         {failed && <p className="text-sm text-rose-600">{failed}</p>}

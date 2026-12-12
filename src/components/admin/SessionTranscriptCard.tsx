@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FileText, ChevronDown } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { ChevronDown } from "lucide-react";
 import type { LessonTranscriptRecord } from "@/lib/types/session";
 
 function formatTimestamp(seconds: number): string {
@@ -25,27 +23,27 @@ export function SessionTranscriptCard({
 
   if (!transcript || transcript.segments.length === 0) return null;
 
+  const segs = transcript.segments;
+  const minutes = Math.max(1, Math.round((segs[segs.length - 1]?.start ?? 0) / 60));
+
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <FileText className="size-4" />
-          授業記録 (文字起こし)
-        </CardTitle>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setOpen((o) => !o)}
-          className="cursor-pointer"
-        >
-          {open ? "閉じる" : `表示 (${transcript.segments.length})`}
-          <ChevronDown
-            className={`ml-1 size-4 transition-transform ${open ? "rotate-180" : ""}`}
-          />
-        </Button>
-      </CardHeader>
+    <section className="bg-card overflow-hidden rounded-2xl border">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-14 w-full items-center gap-3 px-5 py-3 text-left"
+      >
+        <h2 className="flex-1 text-base font-bold">授業の文字起こし</h2>
+        <span className="text-muted-foreground text-sm">
+          {minutes}分・{segs.length}発言
+        </span>
+        <ChevronDown
+          className={`size-4 transition-transform ${open ? "rotate-180" : ""}`}
+        />
+      </button>
       {open && (
-        <CardContent className="space-y-1.5 max-h-[480px] overflow-y-auto">
+        <div className="max-h-[480px] space-y-1.5 overflow-y-auto border-t px-5 py-4">
           {transcript.segments.map((seg, i) => (
             <div key={i} className="flex gap-2 text-sm">
               <span className="w-12 shrink-0 pt-0.5 font-mono text-xs text-muted-foreground">
@@ -65,8 +63,8 @@ export function SessionTranscriptCard({
               </div>
             </div>
           ))}
-        </CardContent>
+        </div>
       )}
-    </Card>
+    </section>
   );
 }

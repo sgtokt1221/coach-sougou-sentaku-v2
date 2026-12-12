@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { FileText, Loader2, Send } from "lucide-react";
+import { Loader2, Pencil, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { DraftSaveIndicator } from "@/components/shared/DraftSaveIndicator";
@@ -86,6 +85,7 @@ export function ManualSummaryCard({
     sessionJudgmentKey(sessionId)
   );
   const [sharing, setSharing] = useState(false);
+  const [editing, setEditing] = useState(false);
   const save = useCallback(
     async (f: SummaryForm, v: VersionRef) => {
       await versionedSave(
@@ -136,68 +136,112 @@ export function ManualSummaryCard({
     }
   };
 
+  const actionLines = toLines(form.actions);
+
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <FileText className="size-4" />
+    <section
+      aria-labelledby={`summary-head-${sessionId}`}
+      className="bg-card overflow-hidden rounded-2xl border"
+    >
+      <div className="flex flex-wrap items-center gap-2 bg-teal-700 px-5 py-3 text-white">
+        <h2 id={`summary-head-${sessionId}`} className="mr-auto text-base font-bold">
           指導報告書
-        </CardTitle>
-        <DraftSaveIndicator
-          variant="record"
-          status={autosave.status}
-          lastSavedAt={autosave.lastSavedAt}
-          onRetry={() => void autosave.retry()}
-          onReload={() => void reloadFromServer()}
-        />
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="space-y-1.5">
-          <label htmlFor="summary-overview" className="text-sm font-medium">
-            概要
-          </label>
-          <Textarea
-            id="summary-overview"
-            value={form.overview}
-            onChange={(e) => set("overview")(e.target.value)}
-            onBlur={() => void autosave.flush()}
-            rows={3}
-            maxLength={1000}
-            placeholder="この回の要点を1〜3文で"
-          />
-        </div>
+        </h2>
+        {autosave.status !== "idle" && autosave.status !== "saved" && (
+          <span className="rounded-full bg-white px-2 py-0.5">
+            <DraftSaveIndicator
+              variant="record"
+              status={autosave.status}
+              lastSavedAt={autosave.lastSavedAt}
+              onRetry={() => void autosave.retry()}
+              onReload={() => void reloadFromServer()}
+            />
+          </span>
+        )}
+        <span className="rounded-full bg-teal-900 px-3 py-0.5 text-sm font-bold">
+          {!sharedWithStudent ? "未送信" : changedSinceShared ? "直した分は未送信" : "送信済み"}
+        </span>
+      </div>
+      <div className="space-y-4 p-5">
+        {!editing && (
+          <>
+            {payload.overview ? (
+              <p className="text-base leading-relaxed whitespace-pre-wrap">{payload.overview}</p>
+            ) : (
+              <p className="text-muted-foreground text-sm">まだありません</p>
+            )}
+            {actionLines.length > 0 && (
+              <div className="space-y-1 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-900/40">
+                <h3 className="text-sm font-bold">次の授業までにやること</h3>
+                <ul className="space-y-0.5 text-[15px]">
+                  {actionLines.map((a, k) => (
+                    <li key={k}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+        <div hidden={!editing} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="summary-overview" className="text-sm font-medium">
+              概要
+            </label>
+            <Textarea
+              id="summary-overview"
+              value={form.overview}
+              onChange={(e) => set("overview")(e.target.value)}
+              onBlur={() => void autosave.flush()}
+              rows={3}
+              maxLength={1000}
+              placeholder="この回の要点を1〜3文で"
+            />
+          </div>
 
-        <Separator />
+          <Separator />
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          {(
-            [
-              ["topics", "扱った話題", 4],
-              ["actions", "生徒へのアクション", 4],
-              ["strengths", "良かった点", 3],
-              ["improvements", "改善点", 3],
-            ] as const
-          ).map(([key, label, rows]) => (
-            <div key={key} className="space-y-1.5">
-              <label htmlFor={`summary-${key}`} className="text-sm font-medium">
-                {label}
-              </label>
-              <Textarea
-                id={`summary-${key}`}
-                value={form[key]}
-                onChange={(e) => set(key)(e.target.value)}
-                onBlur={() => void autosave.flush()}
-                rows={rows}
-              />
-            </div>
-          ))}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(
+              [
+                ["topics", "扱った話題", 4],
+                ["actions", "次の授業までにやること", 4],
+                ["strengths", "良かった点", 3],
+                ["improvements", "改善点", 3],
+              ] as const
+            ).map(([key, label, rows]) => (
+              <div key={key} className="space-y-1.5">
+                <label htmlFor={`summary-${key}`} className="text-sm font-medium">
+                  {label}
+                </label>
+                <Textarea
+                  id={`summary-${key}`}
+                  value={form[key]}
+                  onChange={(e) => set(key)(e.target.value)}
+                  onBlur={() => void autosave.flush()}
+                  rows={rows}
+                />
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+          <Button
+            variant="outline"
+            className="h-11"
+            aria-pressed={editing}
+            onClick={() => {
+              if (editing) void autosave.flush();
+              setEditing(!editing);
+            }}
+          >
+            <Pencil className="size-4" />
+            {editing ? "直し終える" : "文を直す"}
+          </Button>
           {sharedWithStudent && (
             <Button
               variant="outline"
-              size="sm"
+              className="h-11"
               onClick={() => void share(false)}
               disabled={sharing}
             >
@@ -206,7 +250,6 @@ export function ManualSummaryCard({
           )}
           {(!sharedWithStudent || changedSinceShared) && (
             <Button
-              size="sm"
               onClick={() => void share(true)}
               disabled={
                 sharing ||
@@ -214,7 +257,7 @@ export function ManualSummaryCard({
                 autosave.status === "conflict" ||
                 autosave.status === "error"
               }
-              className="gap-1.5"
+              className="h-11 gap-1.5 bg-teal-700 font-bold hover:bg-teal-800"
             >
               {sharing ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -224,11 +267,8 @@ export function ManualSummaryCard({
               {sharedWithStudent ? "直した内容を送り直す" : "生徒に送る"}
             </Button>
           )}
-          {sharedWithStudent && !changedSinceShared && (
-            <span className="text-muted-foreground text-sm">生徒に送りました</span>
-          )}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

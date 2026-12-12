@@ -21,7 +21,7 @@ import { authFetch } from "@/lib/api/client";
 import {
   coachingProposalKey,
   requestCoachingProposal,
-} from "@/components/admin/CoachingProposalCard";
+} from "@/lib/coaching/client";
 import {
   requestSessionJudgment,
   sessionJudgmentKey,

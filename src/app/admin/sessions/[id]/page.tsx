@@ -57,7 +57,6 @@ import {
 type GroupSession = Session & GroupSessionFields;
 import type { StudentDetail } from "@/lib/types/admin";
 import { LessonPrepSection } from "@/components/admin/LessonPrepSection";
-import { LessonDebriefSection } from "@/components/admin/LessonDebriefSection";
 import { ManualSummaryCard } from "@/components/admin/ManualSummaryCard";
 import { SessionNotesCard } from "@/components/admin/SessionNotesCard";
 import { SessionPracticeQuestionsCard } from "@/components/admin/SessionPracticeQuestionsCard";
@@ -66,8 +65,7 @@ import { SessionTranscriptCard } from "@/components/admin/SessionTranscriptCard"
 import { PreviousSessionDebriefCard } from "@/components/admin/PreviousSessionDebriefCard";
 import { SessionLifecycleBar } from "@/components/admin/SessionLifecycleBar";
 import { SessionWeaknessPanel } from "@/components/admin/SessionWeaknessPanel";
-import { CoachingSummaryCard } from "@/components/admin/CoachingSummaryCard";
-import { CoachingProposalCard } from "@/components/admin/CoachingProposalCard";
+import { CoachingReviewSection } from "@/components/admin/CoachingReviewSection";
 import { SessionJudgmentCard } from "@/components/admin/SessionJudgmentCard";
 import { SessionBoardPanel } from "@/components/admin/SessionBoardPanel";
 import { TeacherConsult } from "@/components/sessions/BoardCoach";
@@ -752,7 +750,7 @@ export default function AdminSessionDetailPage() {
                 visited={visitedStages.has("class")}
                 className="space-y-6 pt-2"
               >
-                {/* 授業の前も最中も同じ画面。引き継ぎ→台本→課題→生徒の画面→類題→まとめ→メモ */}
+                {/* 授業の前も最中も同じ画面。引き継ぎ→台本→課題→生徒の画面→類題→メモ */}
                 <PreviousSessionDebriefCard sessionId={id} />
                 <LessonPrepSection
                   sessionId={id}
@@ -800,9 +798,6 @@ export default function AdminSessionDetailPage() {
                     version={session.fieldVersions?.practiceQuestions}
                   />
                 )}
-                {session.studentId && (
-                  <CoachingSummaryCard studentId={session.studentId} />
-                )}
                 {memoCard}
               </LazyKeepTabsContent>
               <LazyKeepTabsContent
@@ -818,12 +813,12 @@ export default function AdminSessionDetailPage() {
                   }
                   hasPlan={!!session.prepPlan}
                 />
-                {/* AI の下書きが届いたら、打っている途中でなければ取り込む（版で判断） */}
-                <LessonDebriefSection
+                {/* 指導のまとめ・AI の書き換え案・授業の振り返りを1か所に（版で取り込む） */}
+                <CoachingReviewSection
                   sessionId={id}
+                  studentId={session.studentId}
                   debrief={session.debrief}
-                  version={session.fieldVersions?.debrief}
-                  existingWeaknessAreas={[]}
+                  debriefVersion={session.fieldVersions?.debrief}
                 />
                 <ManualSummaryCard
                   sessionId={id}
@@ -836,12 +831,6 @@ export default function AdminSessionDetailPage() {
                     patchSession({ sharedWithStudent: share })
                   }
                 />
-                {session.studentId && (
-                  <CoachingProposalCard
-                    studentId={session.studentId}
-                    sessionId={id}
-                  />
-                )}
                 <SessionTranscriptCard transcript={session.lessonTranscript} />
               </LazyKeepTabsContent>
             </div>
