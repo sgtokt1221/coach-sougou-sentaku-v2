@@ -17,7 +17,7 @@ export const BOARD_ITEMS_MAX = 30;
 
 export type BoardItemKind = "essay" | "interview" | "document";
 
-/** 書類の出し方。edit: 本物の書類を一緒に直す / rewrite: 下書きに白紙から書き、最後に反映する */
+/** 書類の出し方。edit: 本物の書類を一緒に直す / rewrite: 下書きに白紙から書き、最後に新しい書類として保存する（元の書類は変えない） */
 export type DocumentBoardMode = "edit" | "rewrite";
 
 export type BoardItemSource =

@@ -43,50 +43,6 @@ interface BoardDocument {
   wordCount: number;
 }
 
-/** 白紙から書き直した文を本物の書類に反映する。置き換えるので2回押させる */
-function ApplyRewriteButton({
-  disabled,
-  busy,
-  onApply,
-}: {
-  disabled: boolean;
-  busy: boolean;
-  onApply: () => void;
-}) {
-  const [confirming, setConfirming] = useState(false);
-  if (!confirming) {
-    return (
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={disabled}
-        onClick={() => setConfirming(true)}
-      >
-        書類に反映
-      </Button>
-    );
-  }
-  return (
-    <span className="flex items-center gap-2">
-      <Button
-        size="sm"
-        variant="destructive"
-        disabled={disabled}
-        onClick={() => {
-          setConfirming(false);
-          onApply();
-        }}
-      >
-        {busy && <Loader2 className="size-4 animate-spin" />}
-        書類を置き換える
-      </Button>
-      <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-        やめる
-      </Button>
-    </span>
-  );
-}
-
 const PAST_ANSWERS_POLL_MS = 5000;
 
 function timeLabel(iso: string) {
@@ -167,7 +123,7 @@ export function SessionBoardPanel({
       const json = await res.json().catch(() => ({}));
       if (!res.ok)
         throw new Error(json.error || "生徒の画面を変えられませんでした");
-      if (body.action === "applyRewrite") {
+      if (body.action === "saveRewriteAsNew") {
         setApplied(String(body.itemId));
         return;
       }
@@ -189,21 +145,28 @@ export function SessionBoardPanel({
   const documents = data?.documents ?? [];
   const isRewrite = (i: BoardItem) =>
     i.source.type === "document" && i.source.mode === "rewrite";
+  // 白紙から書き直した文は、元の書類を変えずに新しい書類として残す
   const applyControl = (i: BoardItem) =>
-    isRewrite(i) &&
-    (applied === i.id ? (
-      <span className="text-sm text-teal-800 dark:text-teal-300">
-        書類に反映しました
+    isRewrite(i) && (
+      <span className="flex items-center gap-2">
+        {applied === i.id && (
+          <span className="text-sm text-teal-800 dark:text-teal-300">
+            新しい書類に保存しました
+          </span>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy !== null}
+          onClick={() =>
+            void send(`apply-${i.id}`, { action: "saveRewriteAsNew", itemId: i.id })
+          }
+        >
+          {busy === `apply-${i.id}` && <Loader2 className="size-4 animate-spin" />}
+          新しい書類として保存
+        </Button>
       </span>
-    ) : (
-      <ApplyRewriteButton
-        disabled={busy !== null}
-        busy={busy === `apply-${i.id}`}
-        onApply={() =>
-          void send(`apply-${i.id}`, { action: "applyRewrite", itemId: i.id })
-        }
-      />
-    ));
+    );
   // 下げた問題に書いた答案もあとから読めるように残す
   const pastAnswers = (board?.items ?? []).filter(
     (i) => i.id !== shown?.id && isWritableItem(i) && texts[i.id]?.text

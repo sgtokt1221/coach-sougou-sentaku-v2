@@ -9,7 +9,7 @@ import {
   showPracticeQuestion,
 } from "@/lib/sessions/board-store";
 import {
-  applyRewriteToDocument,
+  createDocumentFromRewrite,
   loadBoardTexts,
 } from "@/lib/sessions/board-text-store";
 import { documentTypeLabel } from "@/lib/documents/kind";
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 /**
  * POST — 生徒の画面を変える。
  * body: { action: "show", questionId } | { action: "showDocument", documentId, mode }
- *   | { action: "applyRewrite", itemId } | { action: "coachPause", paused } | { action: "activate", itemId } | { action: "hide" }
+ *   | { action: "saveRewriteAsNew", itemId } | { action: "coachPause", paused } | { action: "activate", itemId } | { action: "hide" }
  */
 export async function POST(request: NextRequest, { params }: Params) {
   const g = await guard(request, params);
@@ -96,9 +96,9 @@ export async function POST(request: NextRequest, { params }: Params) {
         board: await setCoachPaused(g.db, g.id, body.paused),
       });
     }
-    if (body?.action === "applyRewrite" && typeof body.itemId === "string") {
+    if (body?.action === "saveRewriteAsNew" && typeof body.itemId === "string") {
       return NextResponse.json(
-        await applyRewriteToDocument(g.db, g.id, body.itemId)
+        await createDocumentFromRewrite(g.db, g.id, body.itemId)
       );
     }
     if (body?.action === "activate" && typeof body.itemId === "string") {

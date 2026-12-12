@@ -11,6 +11,8 @@ import {
 } from "@/lib/sessions/board";
 import { BoardError, boardStateRef } from "@/lib/sessions/board-store";
 import { writeDocumentContent } from "@/lib/documents/content-store";
+import { newDocumentData } from "@/lib/documents/create";
+import { ensureFacultyInfo } from "@/lib/universities/faculty-info-request";
 
 export const boardTextRef = (
   db: Firestore,
@@ -210,7 +212,7 @@ function saveDraftText(
         inputMode: "text",
         sessionId,
         boardItemId: itemId,
-        // 白紙から書き直す書類。反映するまで本物の書類は変えない
+        // 白紙から書き直す書類。本物の書類は変えず、保存するときに新しい書類を作る
         ...(item.source.type === "document"
           ? { kind: "documentRewrite", documentId: item.source.documentId }
           : {}),
@@ -226,15 +228,17 @@ function saveDraftText(
 }
 
 /**
- * 白紙から書き直した文を本物の書類に反映する（講師だけ）。
+ * 白紙から書き直した文から、新しい書類を作る（講師だけ）。元の書類は変えない。
+ * 種類・大学・学部・独自書類の名前と設問・目標字数・締切は元の書類からそろえ、
+ * 生徒が作るときと同じ newDocumentData を通す。
  * 文はクライアントから受け取らず、正本の下書きから読む。空なら断る。
- * 反映する前の本文は、減り方に関係なく必ず版に残す。
+ * もう一度押したときは、前に作った新しい書類の本文を直す（書類を増やさない。前の本文は版に残す）。
  */
-export async function applyRewriteToDocument(
+export async function createDocumentFromRewrite(
   db: Firestore,
   sessionId: string,
   itemId: string
-) {
+): Promise<{ documentId: string; created: boolean }> {
   const { item, studentId } = await resolveItem(
     db,
     sessionId,
@@ -244,28 +248,59 @@ export async function applyRewriteToDocument(
   if (item.source.type !== "document" || item.source.mode !== "rewrite") {
     throw new BoardError("書き直しの項目ではありません", 400);
   }
-  const draft = (
-    await db
-      .doc(`users/${studentId}/essayDrafts/${boardDraftId(sessionId, itemId)}`)
-      .get()
-  ).data();
+  const draftRef = db.doc(
+    `users/${studentId}/essayDrafts/${boardDraftId(sessionId, itemId)}`
+  );
+  const draft = (await draftRef.get()).data();
   const text = typeof draft?.directText === "string" ? draft.directText : "";
   if (!text.trim()) throw new BoardError("書き直した文が空です", 400);
-  const docSnap = await db.doc(`documents/${item.source.documentId}`).get();
-  const baseRev = docSnap.data()?.contentRev ?? 0;
-  const r = await writeDocumentContent(db, item.source.documentId, {
-    content: text,
-    baseRev: typeof baseRev === "number" ? baseRev : 0,
-    ownerUid: studentId,
-    keepBefore: true,
-  });
-  if (!r.ok) {
-    throw new BoardError(
-      r.reason === "conflict"
-        ? "書類がちょうど直されました。もう一度押してください"
-        : "書類が見つかりません",
-      r.reason === "conflict" ? 409 : 404
-    );
+
+  const madeId =
+    typeof draft?.createdDocumentId === "string" ? draft.createdDocumentId : null;
+  if (madeId) {
+    const made = await db.doc(`documents/${madeId}`).get();
+    if (made.exists && made.data()?.userId === studentId) {
+      const baseRev = made.data()?.contentRev ?? 0;
+      const r = await writeDocumentContent(db, madeId, {
+        content: text,
+        baseRev: typeof baseRev === "number" ? baseRev : 0,
+        ownerUid: studentId,
+        keepBefore: true,
+      });
+      if (!r.ok) {
+        throw new BoardError(
+          r.reason === "conflict"
+            ? "書類がちょうど直されました。もう一度押してください"
+            : "書類が見つかりません",
+          r.reason === "conflict" ? 409 : 404
+        );
+      }
+      return { documentId: madeId, created: false };
+    }
   }
-  return { documentId: item.source.documentId, rev: r.rev };
+
+  const orig = (await db.doc(`documents/${item.source.documentId}`).get()).data();
+  if (!orig || orig.userId !== studentId) {
+    throw new BoardError("元の書類が見つかりません", 404);
+  }
+  const data = newDocumentData(
+    studentId,
+    {
+      type: orig.type,
+      universityId: orig.universityId,
+      facultyId: orig.facultyId,
+      universityName: orig.universityName,
+      facultyName: orig.facultyName,
+      targetWordCount: orig.targetWordCount,
+      deadline: orig.deadline,
+      customName: orig.customName,
+      question: orig.question,
+      initialContent: text,
+    },
+    new Date().toISOString()
+  );
+  const ref = await db.collection("documents").add(data);
+  await draftRef.set({ createdDocumentId: ref.id }, { merge: true });
+  await ensureFacultyInfo(orig.universityId, orig.facultyId);
+  return { documentId: ref.id, created: true };
 }

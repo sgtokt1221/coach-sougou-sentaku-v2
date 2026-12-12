@@ -1,17 +1,11 @@
-import {
-  CUSTOM_DOCUMENT_TYPE,
-  documentTypeLabel,
-  normalizeCustomName,
-  normalizeDocumentQuestion,
-} from "@/lib/documents/kind";
 import { NextRequest, NextResponse } from "next/server";
-import { defaultDocumentTitle } from "@/lib/documents/title";
 import { requireFeature } from "@/lib/api/subscription";
 import { requireRole } from "@/lib/api/auth";
 import { adminDb } from "@/lib/firebase/admin";
 import type { Document, DocumentCreateRequest } from "@/lib/types/document";
 import { ensureFacultyInfo } from "@/lib/universities/faculty-info-request";
 import { setSubmissionPlanned } from "@/lib/documents/companion";
+import { newDocumentData } from "@/lib/documents/create";
 
 /**
  * 認証済みユーザーの書類一覧を返す。
@@ -85,34 +79,7 @@ export async function POST(request: NextRequest) {
     }
 
     const now = new Date().toISOString();
-    // 独自書類の名前と設問。作りかけで早めに作る経路があるので、空でも作る（下書きの生成で必須にする）
-    const customName =
-      body.type === CUSTOM_DOCUMENT_TYPE ? normalizeCustomName(body.customName) : "";
-    const question = normalizeDocumentQuestion(body.question);
-    const docData = {
-      userId: auth.uid,
-      type: body.type,
-      universityId: body.universityId,
-      facultyId: body.facultyId,
-      universityName: body.universityName,
-      facultyName: body.facultyName,
-      title: defaultDocumentTitle(
-        body.universityName ?? "",
-        body.facultyName ?? "",
-        documentTypeLabel({ type: body.type, customName })
-      ),
-      content: body.initialContent || "",
-      wordCount: body.initialContent ? body.initialContent.length : 0,
-      targetWordCount: body.targetWordCount,
-      versions: [],
-      status: "draft" as const,
-      deadline: body.deadline,
-      linkedActivities: [],
-      createdAt: now,
-      updatedAt: now,
-      ...(customName ? { customName } : {}),
-      ...(question ? { question } : {}),
-    };
+    const docData = newDocumentData(auth.uid, body, now);
 
     if (body.wizardState !== undefined) {
       (docData as Record<string, unknown>).wizardState = body.wizardState;

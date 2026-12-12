@@ -149,7 +149,7 @@ export interface DocumentVersion {
   /**
    * サーバーが自動で残した版。
    * before-large-deletion: 本文が半分未満に減る保存の前 / reviewed: 添削した本文
-   * before-session: 授業の板で一緒に直す・書き直した文を反映する前の本文
+   * before-session: 授業の板で一緒に直す前の本文（書き直しを新しい書類に重ねて保存したときもこれ）
    */
   reason?: "before-large-deletion" | "reviewed" | "before-session";
 }
