@@ -4,7 +4,11 @@ import { requireRole } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import { buildLessonReflectionPrompt } from "@/lib/ai/prompts/lesson-reflection";
 import { extractJsonObject } from "@/lib/ai/extract-json";
-import type { Session, LessonDebrief, SessionSummary } from "@/lib/types/session";
+import type {
+  Session,
+  LessonDebrief,
+  SessionSummary,
+} from "@/lib/types/session";
 import { generateSessionSummary } from "@/lib/ai/generate-session-summary";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
 import { createAnthropic } from "@/lib/ai/usage";
@@ -27,7 +31,7 @@ export const maxDuration = 120;
  */
 export async function POST(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireRole(request, ["admin", "teacher", "superadmin"]);
   if (auth instanceof NextResponse) return auth;
@@ -37,7 +41,7 @@ export async function POST(
   if (!apiKey) {
     return NextResponse.json(
       { error: "AI 機能は現在利用できません" },
-      { status: 503 },
+      { status: 503 }
     );
   }
 
@@ -49,7 +53,10 @@ export async function POST(
   const ref = adminDb.doc(`sessions/${id}`);
   const snap = await ref.get();
   if (!snap.exists) {
-    return NextResponse.json({ error: "セッションが見つかりません" }, { status: 404 });
+    return NextResponse.json(
+      { error: "セッションが見つかりません" },
+      { status: 404 }
+    );
   }
   const session = { id: snap.id, ...snap.data() } as Session;
   const accessError = await assertSessionAccess(adminDb, session, auth);
@@ -65,7 +72,7 @@ export async function POST(
   if (!transcript && !board) {
     return NextResponse.json(
       { error: "文字起こし (授業記録) がありません" },
-      { status: 400 },
+      { status: 400 }
     );
   }
 
@@ -80,14 +87,20 @@ export async function POST(
   const keepTeacherSummary = session.summary?.source === "teacher";
   const summaryPromise: Promise<SessionSummary | null> = keepTeacherSummary
     ? Promise.resolve(null)
-    : generateSessionSummary({
-        transcript: session.lessonTranscript?.fullText,
-        board,
-        notes: session.notes,
-        type: session.type,
-      }, studentUid
-        ? { feature: "lesson-summary", uid: studentUid }
-        : { feature: "lesson-summary", system: true }).catch((err) => {
+    : generateSessionSummary(
+        {
+          transcript: session.lessonTranscript?.fullText,
+          board,
+          notes: session.notes,
+          // 板に面接の質問を出した回は、面接向けのまとめにする
+          type: digest.some((it) => it.kind === "interview")
+            ? "mock_interview"
+            : session.type,
+        },
+        studentUid
+          ? { feature: "lesson-summary", uid: studentUid }
+          : { feature: "lesson-summary", system: true }
+      ).catch((err) => {
         console.error("[extract-reflection] summary failed:", err);
         return null;
       });
@@ -101,7 +114,7 @@ export async function POST(
     const client = createAnthropic(
       studentUid
         ? { feature: "lesson-reflection", uid: studentUid }
-        : { feature: "lesson-reflection", system: true },
+        : { feature: "lesson-reflection", system: true }
     );
     const resp = await client.messages.create({
       model: AI_MODEL_SONNET,
@@ -115,13 +128,16 @@ export async function POST(
     if (jsonStr) parsed = JSON.parse(jsonStr);
   } catch (err) {
     console.error("[extract-reflection] AI call failed:", err);
-    return NextResponse.json({ error: "反省点の抽出に失敗しました" }, { status: 500 });
+    return NextResponse.json(
+      { error: "反省点の抽出に失敗しました" },
+      { status: 500 }
+    );
   }
 
   if (!parsed) {
     return NextResponse.json(
       { error: "AI レスポンスの解析に失敗しました" },
-      { status: 500 },
+      { status: 500 }
     );
   }
 
@@ -182,9 +198,12 @@ export async function POST(
         debrief,
         ...(summary ? { summary } : {}),
         updatedAt: now,
-        ...bumpFieldVersions(summary ? ["debrief", "summary"] : ["debrief"], now),
+        ...bumpFieldVersions(
+          summary ? ["debrief", "summary"] : ["debrief"],
+          now
+        ),
       },
-      { merge: true },
+      { merge: true }
     );
     return { debrief, summary, updatedAt: now };
   });

@@ -287,7 +287,6 @@ export const SESSION_TYPE_LABELS: Record<SessionType, string> = {
  */
 export const SESSION_TYPE_CREATE_OPTIONS: SessionType[] = [
   "general", // 面談（1対1全般）
-  "mock_interview", // 模擬面接（サマリーが面接特化）
   "group_review", // グループ添削（別フロー）
 ];
 
@@ -314,10 +313,12 @@ export const SESSION_KIND_DESCRIPTIONS: Record<SessionKind, string> = {
   group_review: "グループ添削（別フロー）",
 };
 
-/** カレンダー/1対1作成で選べる種別（group_review は別経路）。 */
+/**
+ * カレンダー/1対1作成で選べる種別（group_review は別経路）。
+ * 模擬面接は面談にまとめた（面接をする回かどうかは板に出した問題で見る）。過去の回の表示用にキーは残す。
+ */
 export const SESSION_KIND_CREATE_OPTIONS: SessionKind[] = [
   "general",
-  "mock_interview",
   "research",
 ];
 

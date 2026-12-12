@@ -319,10 +319,12 @@ export default function AdminSessionDetailPage() {
   // UI 上の種別（type + isResearch を1軸に射影）。レガシー type は面談へ寄せて非表示にする。
   const currentKind = typeResearchToKind(session.type, session.isResearch);
   // group_review は作成対象外だが、既存セッションの表示・保持のため選択肢に加える。
-  const kindOptions: SessionKind[] =
-    currentKind === "group_review"
-      ? [...SESSION_KIND_CREATE_OPTIONS, "group_review"]
-      : SESSION_KIND_CREATE_OPTIONS;
+  // 過去の模擬面接の回も、今の種別を選択肢に残す
+  const kindOptions: SessionKind[] = SESSION_KIND_CREATE_OPTIONS.includes(
+    currentKind
+  )
+    ? SESSION_KIND_CREATE_OPTIONS
+    : [...SESSION_KIND_CREATE_OPTIONS, currentKind];
 
   // 基本情報 + 操作 (1 対 1 は左カラム先頭、グループは単一カラム先頭で共用)
   const basicInfoCard = (
