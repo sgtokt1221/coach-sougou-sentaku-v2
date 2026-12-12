@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type MutableRefObject } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { Lightbulb, Loader2, Pause, Play, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,13 +18,27 @@ const POLL_MS = 5000;
 function MessageList({
   messages,
   you,
+  pane = false,
 }: {
   messages: BoardCoachMessage[];
   you: string;
+  /** チャットの画面として、空でも決まった高さで出し、新しい返事まで送る */
+  pane?: boolean;
 }) {
-  if (messages.length === 0) return null;
+  const ref = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    if (pane && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [pane, messages.length]);
+  if (messages.length === 0 && !pane) return null;
   return (
-    <ol className="max-h-72 space-y-2 overflow-y-auto">
+    <ol
+      ref={ref}
+      className={
+        pane
+          ? "bg-background h-[min(26rem,calc(100dvh-24rem))] min-h-48 space-y-2 overflow-y-auto rounded-lg border p-2"
+          : "max-h-72 space-y-2 overflow-y-auto"
+      }
+    >
       {messages.map((m, i) => (
         <li
           key={i}
@@ -338,7 +352,7 @@ export function TeacherConsult({ sessionId }: { sessionId: string }) {
           ヒント
         </Button>
       </div>
-      <MessageList messages={messages} you="先生" />
+      <MessageList messages={messages} you="先生" pane />
       <AskBox
         id={`teacher-consult-${sessionId}`}
         draftKey={`teacher-consult-draft:${sessionId}`}

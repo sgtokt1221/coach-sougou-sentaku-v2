@@ -120,6 +120,7 @@ export function SessionWeaknessPanel({ studentId }: { studentId: string }) {
           </div>
         ) : (
           <>
+            <AddWeaknessForm studentId={studentId} onAdded={reload} />
             {visible.length === 0 && (
               <p className="text-muted-foreground text-sm">
                 まだ課題はありません
@@ -135,7 +136,6 @@ export function SessionWeaknessPanel({ studentId }: { studentId: string }) {
                 />
               ))}
             </div>
-            <AddWeaknessForm studentId={studentId} onAdded={reload} />
             {hidden.length > 0 && (
               <div className="pt-1">
                 <button
@@ -163,30 +163,6 @@ export function SessionWeaknessPanel({ studentId }: { studentId: string }) {
         )}
       </CardContent>
     </Card>
-  );
-}
-
-function HitDots({ hits }: { hits: number[] | null }) {
-  if (!hits) {
-    return <span className="text-xs opacity-70">提出の記録なし</span>;
-  }
-  return (
-    <span
-      className="flex items-center gap-1"
-      aria-label={`直近${hits.length}回のうち${hits.filter(Boolean).length}回指摘`}
-    >
-      {hits.map((h, i) => (
-        <span
-          key={i}
-          className={cn(
-            "size-2.5 rounded-full border-2",
-            h
-              ? "border-current bg-current"
-              : "border-current bg-transparent opacity-50"
-          )}
-        />
-      ))}
-    </span>
   );
 }
 
@@ -291,9 +267,6 @@ function WeaknessCard({
             講師が変更
           </span>
         )}
-        <span className="ml-auto flex items-center gap-2">
-          <HitDots hits={item.recentHits} />
-        </span>
       </div>
 
       <p className="mt-2 text-sm leading-relaxed">
