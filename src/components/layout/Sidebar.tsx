@@ -136,7 +136,7 @@ const adminNavGroups: NavGroup[] = [
       { label: "管理者管理", href: "/admin/members", icon: Shield },
       { label: "大学データ", href: "/admin/universities", icon: Database },
       { label: "合格者答案", href: "/admin/passers", icon: Trophy },
-      { label: "セッション", href: "/admin/sessions", icon: ClipboardList, badge: AdminAbsenceBadge },
+      { label: "授業の予定", href: "/admin/sessions", icon: ClipboardList, badge: AdminAbsenceBadge },
     ],
   },
   {

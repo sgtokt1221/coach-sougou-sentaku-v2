@@ -23,7 +23,7 @@ import { addDays, splitScheduledAt, todayJst, weekStartMonday } from "@/lib/sess
 import type { Session } from "@/lib/types/session";
 import type { StudentListItem, TeacherListItem } from "@/lib/types/admin";
 
-/** セッション管理画面のタブ種別。 */
+/** 授業の予定の画面のタブ種別。 */
 type SessionTab = "schedule" | "master";
 
 /** "12月14日〜20日"（月をまたぐときは両方の月を書く） */
@@ -158,7 +158,7 @@ export default function AdminSessionsPage() {
       )}
 
       <PageHeader
-        title="セッション管理"
+        title="授業の予定"
         actions={
           <Button size="sm" onClick={() => setCreateInitial({ date: todayJst() })}>
             <Plus className="size-4" />
@@ -171,8 +171,8 @@ export default function AdminSessionsPage() {
         value={activeTab}
         onChange={setActiveTab}
         options={[
-          { id: "schedule", label: "スケジュール" },
-          { id: "master", label: "定期授業" },
+          { id: "schedule", label: "予定" },
+          { id: "master", label: "毎週の授業" },
         ]}
         fullWidth
         size="sm"
@@ -215,7 +215,9 @@ export default function AdminSessionsPage() {
           <div className="lg:hidden">
             <AdminSessionList
               sessions={allSessions}
-              onAddClick={() => setCreateInitial({ date: todayJst() })}
+              today={today}
+              onClickSession={handleClickSession}
+              onAddDate={(date) => setCreateInitial({ date })}
             />
           </div>
         </>

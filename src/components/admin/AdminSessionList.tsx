@@ -1,191 +1,142 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  SESSION_TYPE_LABELS,
-  SESSION_STATUS_LABELS,
-  type Session,
-  type SessionStatus,
-} from "@/lib/types/session";
+import { MapPin, Plus, Video } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { addDays } from "@/lib/sessions/schedule";
+import { splitScheduledAt } from "@/lib/sessions/schedule";
+import { lessonTone } from "@/components/admin/lesson-ui";
+import type { Session } from "@/lib/types/session";
 
 interface Props {
   sessions: Session[];
-  /** 渡されたときだけ一覧上部に「予定を追加」ボタンを表示する（モバイル用）。 */
-  onAddClick?: () => void;
+  /** 今日（日本時間 "YYYY-MM-DD"） */
+  today: string;
+  onClickSession: (s: Session) => void;
+  /** 「この日に入れる」 */
+  onAddDate: (date: string) => void;
 }
 
-const STATUS_VARIANT: Record<SessionStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  scheduled: "outline",
-  in_progress: "default",
-  completed: "secondary",
-  cancelled: "destructive",
-  ended: "secondary",
-};
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+/** 一度に出す日数。「もっと先」で同じだけ足す */
+const DAYS = 14;
 
-/** Date を "YYYY-MM-DD"（ローカル）へ整形する。 */
-function dateKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate(),
-  ).padStart(2, "0")}`;
+function dayLabel(date: string, today: string): string {
+  const wd = WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  const md = `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}(${wd})`;
+  if (date === today) return `今日 ${md}`;
+  if (date === addDays(today, 1)) return `明日 ${md}`;
+  return md;
 }
 
-/** 日付グループの集約結果。 */
-interface DateGroup {
-  key: string;
-  label: string;
-  sessions: Session[];
-}
+const needsTeacher = (s: Session) => !s.teacherId && s.type !== "group_review";
+const needsPrep = (s: Session) =>
+  s.status === "scheduled" && !!s.teacherId && s.type !== "group_review" && !s.prepPlan;
 
 /**
- * 管理者向けセッション一覧（日時降順・ステータス絞り込み・名前検索）。
- * 日付ごとにグループ化し「今日/明日/M月D日(曜)」の見出しを付けて表示する。
- * 行クリックで詳細 `/admin/sessions/{id}` へ遷移。
+ * スマホの授業の予定。今日から先を日ごとに並べ、回の無い日は「この日に入れる」。
+ * カードは週の表と同じ色（面談＝緑・探究授業＝紫・講師がいない＝赤）。
  */
-export default function AdminSessionList({ sessions, onAddClick }: Props) {
-  const [status, setStatus] = useState<string>("all");
-  const [search, setSearch] = useState("");
+export default function AdminSessionList({ sessions, today, onClickSession, onAddDate }: Props) {
+  const [days, setDays] = useState(DAYS);
+  const last = addDays(today, days - 1);
 
-  const filtered = useMemo(() => {
-    const q = search.trim();
-    return sessions
-      .filter((s) => (status === "all" ? true : s.status === status))
-      .filter((s) =>
-        q === ""
-          ? true
-          : (s.studentName ?? "").includes(q) || (s.teacherName ?? "").includes(q),
-      )
-      .slice()
-      .sort(
-        (a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime(),
-      );
-  }, [sessions, status, search]);
-
-  // 日付キーでグループ化。filtered は降順ソート済みなので挿入順で日付降順を保つ。
-  const groups = useMemo<DateGroup[]>(() => {
-    const todayKey = dateKey(new Date());
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowKey = dateKey(tomorrow);
-
-    const map = new Map<string, DateGroup>();
-    for (const s of filtered) {
-      const dt = new Date(s.scheduledAt);
-      const valid = !Number.isNaN(dt.getTime());
-      const key = valid ? dateKey(dt) : "unknown";
-      let group = map.get(key);
-      if (!group) {
-        let label: string;
-        if (!valid) label = "日付不明";
-        else if (key === todayKey) label = "今日";
-        else if (key === tomorrowKey) label = "明日";
-        else
-          label = dt.toLocaleDateString("ja-JP", {
-            month: "numeric",
-            day: "numeric",
-            weekday: "short",
-          });
-        group = { key, label, sessions: [] };
-        map.set(key, group);
-      }
-      group.sessions.push(s);
+  const byDate = useMemo(() => {
+    const map = new Map<string, Session[]>();
+    for (const s of sessions) {
+      const d = splitScheduledAt(s.scheduledAt);
+      if (!d || d.date < today || d.date > last) continue;
+      map.set(d.date, [...(map.get(d.date) ?? []), s]);
     }
-    return Array.from(map.values());
-  }, [filtered]);
+    for (const list of map.values()) list.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+    return map;
+  }, [sessions, today, last]);
+
+  const shown = [...byDate.values()].flat().filter((s) => s.status !== "cancelled");
+  const prepCount = shown.filter(needsPrep).length;
+  const teacherCount = shown.filter(needsTeacher).length;
+  const dates = Array.from({ length: days }, (_, i) => addDays(today, i));
 
   return (
-    <div className="space-y-4">
-      {onAddClick && (
-        <Button onClick={onAddClick} className="w-full sm:w-auto">
-          予定を追加
-        </Button>
-      )}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <Input
-          placeholder="生徒名・講師名で検索..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-60"
-        />
-        <Select value={status} onValueChange={(v) => setStatus(v || "all")}>
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="ステータス" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">すべてのステータス</SelectItem>
-            <SelectItem value="scheduled">{SESSION_STATUS_LABELS.scheduled}</SelectItem>
-            <SelectItem value="in_progress">{SESSION_STATUS_LABELS.in_progress}</SelectItem>
-            <SelectItem value="completed">{SESSION_STATUS_LABELS.completed}</SelectItem>
-            <SelectItem value="cancelled">{SESSION_STATUS_LABELS.cancelled}</SelectItem>
-          </SelectContent>
-        </Select>
-        <span className="text-sm text-muted-foreground">{filtered.length}件</span>
-      </div>
-
-      {filtered.length === 0 ? (
-        <div className="py-12 text-center text-sm text-muted-foreground">
-          セッションがありません
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {groups.map((group) => (
-            <div key={group.key} className="space-y-2">
-              <h3 className="text-xs font-semibold text-muted-foreground">{group.label}</h3>
-              {group.sessions.map((s) => {
-                const dt = new Date(s.scheduledAt);
-                const timeStr = Number.isNaN(dt.getTime())
-                  ? s.scheduledAt
-                  : dt.toLocaleTimeString("ja-JP", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    });
-                return (
-                  <Card
-                    key={s.id}
-                    className="p-3 cursor-pointer hover:bg-accent/50 transition-colors"
-                    onClick={() => {
-                      window.location.href = `/admin/sessions/${s.id}`;
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="text-sm font-medium tabular-nums w-14 flex-shrink-0">
-                          {timeStr}
-                        </span>
-                        <span className="text-sm truncate">
-                          {s.type === "group_review" ? (s.theme || "グループ添削") : s.studentName}
-                        </span>
-                        <span className="text-xs text-muted-foreground truncate">
-                          {s.teacherId ? s.teacherName : <span className="text-rose-500">講師未割当</span>}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
-                        <Badge variant="outline" className="text-xs">
-                          {SESSION_TYPE_LABELS[s.type] ?? s.type}
-                        </Badge>
-                        <Badge variant={STATUS_VARIANT[s.status]} className="text-xs">
-                          {SESSION_STATUS_LABELS[s.status] ?? s.status}
-                        </Badge>
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          ))}
+    <div className="flex flex-col gap-2.5">
+      {(prepCount > 0 || teacherCount > 0) && (
+        <div className="flex items-center gap-2 text-sm">
+          {prepCount > 0 && (
+            <span className="rounded-lg bg-[#fdf3e1] px-2.5 py-0.5 font-bold text-[#6e4b0e]">準備まだ {prepCount}</span>
+          )}
+          {teacherCount > 0 && (
+            <span className="rounded-lg bg-[#fdecea] px-2.5 py-0.5 font-bold text-[#8a1c0e]">講師なし {teacherCount}</span>
+          )}
         </div>
       )}
+
+      {dates.map((date) => {
+        const list = byDate.get(date) ?? [];
+        return (
+          <section key={date} className="flex flex-col gap-2">
+            <h2 className="mt-1.5 text-[15px] font-bold text-muted-foreground">{dayLabel(date, today)}</h2>
+            {list.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => onAddDate(date)}
+                className="flex items-center gap-2 rounded-[14px] border-2 border-dashed border-primary/70 px-3.5 py-3 text-left font-bold text-primary"
+              >
+                <Plus className="size-4" />
+                この日に入れる
+              </button>
+            ) : (
+              list.map((s) => <LessonRow key={s.id} s={s} onClick={() => onClickSession(s)} />)
+            )}
+          </section>
+        );
+      })}
+
+      <button
+        type="button"
+        onClick={() => setDays((n) => n + DAYS)}
+        className="mt-2 h-11 rounded-xl border bg-card text-sm font-bold"
+      >
+        もっと先
+      </button>
     </div>
+  );
+}
+
+function LessonRow({ s, onClick }: { s: Session; onClick: () => void }) {
+  const cancelled = s.status === "cancelled";
+  const tone = lessonTone(s);
+  const time = s.scheduledAt.slice(11, 16);
+  const kind = s.type === "group_review" ? "グループ添削" : s.isResearch ? "探究授業" : "面談";
+  const FormatIcon = s.format === "online" ? Video : MapPin;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex items-center gap-3 rounded-[14px] px-3.5 py-3 text-left",
+        cancelled ? "bg-muted text-muted-foreground line-through" : tone.bg
+      )}
+    >
+      <span className="w-[52px] shrink-0 text-[17px] font-bold tabular-nums">{time}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-bold">{s.type === "group_review" ? s.theme || "グループ添削" : s.studentName}</span>
+        <span className={cn("flex items-center gap-1 truncate text-[13px]", !cancelled && tone.fg)}>
+          <FormatIcon className="size-3 shrink-0" aria-hidden="true" />
+          {kind}・{s.format === "online" ? "オンライン" : "対面"}
+          {s.teacherName ? `・${s.teacherName}` : ""}
+        </span>
+      </span>
+      {cancelled ? (
+        <span className="shrink-0 text-[13px] no-underline">欠席</span>
+      ) : needsTeacher(s) ? (
+        <span className="shrink-0 rounded-md bg-[#b42318] px-1.5 text-[13px] font-bold text-white">講師を決める</span>
+      ) : needsPrep(s) ? (
+        <span className="shrink-0 rounded-md bg-[#b45309] px-1.5 text-[13px] font-bold text-white">準備まだ</span>
+      ) : s.recurringTemplateId ? (
+        <span className={cn("shrink-0 text-[13px]", tone.fg)}>毎週</span>
+      ) : s.prepPlan ? (
+        <span className={cn("shrink-0 text-[13px]", tone.fg)}>台本あり</span>
+      ) : null}
+    </button>
   );
 }

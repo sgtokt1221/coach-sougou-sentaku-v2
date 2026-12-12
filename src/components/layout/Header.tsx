@@ -48,7 +48,8 @@ export function Header() {
     if (pathname.startsWith("/admin/students")) return "生徒管理";
     if (pathname.startsWith("/admin/alerts")) return "通知";
     if (pathname.startsWith("/admin/reports")) return "レポート";
-    if (pathname.startsWith("/admin/sessions")) return "セッション";
+    if (pathname === "/admin/sessions") return "授業の予定";
+    if (pathname.startsWith("/admin/sessions")) return "授業";
     if (pathname.startsWith("/admin/universities")) return "大学管理";
     if (pathname.startsWith("/admin/dashboard")) return "管理者ダッシュボード";
     if (pathname.startsWith("/superadmin/admins")) return "管理者管理";

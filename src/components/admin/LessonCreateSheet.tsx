@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useSWRConfig } from "swr";
 import { ArrowRight, MapPin, Video } from "lucide-react";
 import {
   Dialog,
@@ -23,6 +24,7 @@ import {
   lessonTimeOptions,
   splitScheduledAt,
   toScheduledAt,
+  weeklyDatesAfter,
 } from "@/lib/sessions/schedule";
 import {
   CalendarCheckbox,
@@ -78,6 +80,8 @@ interface Form {
   notes: string;
   /** オンラインのとき Google カレンダーに入れて生徒を招く */
   calendar: boolean;
+  /** 毎週: 毎週の授業に登録し、選んだ日から月末までの回も入れる */
+  weekly: boolean;
 }
 
 const EMPTY: Form = {
@@ -91,7 +95,11 @@ const EMPTY: Form = {
   roomId: "",
   notes: "",
   calendar: true,
+  weekly: false,
 };
+
+const WEEKDAY_JA = ["日", "月", "火", "水", "木", "金", "土"];
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 
 const DURATIONS = [60, 90, 120];
 
@@ -112,6 +120,7 @@ export default function LessonCreateSheet({
 }: Props) {
   const [form, setForm] = useState<Form>(EMPTY);
   const [submitting, setSubmitting] = useState(false);
+  const { mutate } = useSWRConfig();
   const requestIdRef = useRef<string>(newRequestId());
 
   // 書きかけは閉じても残す（入れたら消す）。入力はすべて自動で残す決まり
@@ -228,6 +237,7 @@ export default function LessonCreateSheet({
           format: form.format,
           roomId,
           notes: form.notes.trim() || undefined,
+          repeatWeekly: form.weekly,
           clientRequestId: requestIdRef.current,
         }),
       });
@@ -240,7 +250,11 @@ export default function LessonCreateSheet({
         }
         throw new Error(data?.error ?? "入れられませんでした");
       }
-      const created = (await res.json()) as Session;
+      const created = (await res.json()) as Session & { weeklyCount?: number };
+      if (created.weeklyCount) {
+        toast.success(`毎週の授業に登録し、今月${created.weeklyCount}回入れました`);
+        void mutate("/api/admin/recurring-templates");
+      }
       // 授業は入った。カレンダーは失敗しても授業は残し、知らせるだけ
       if (form.format === "online" && form.calendar && calendarConnected && res.status === 201) {
         try {
@@ -358,6 +372,33 @@ export default function LessonCreateSheet({
                 ))}
               </div>
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className={fieldLabel}>くり返し</span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-pressed={!form.weekly}
+                className={chip(!form.weekly)}
+                onClick={() => set("weekly", false)}
+              >
+                1回だけ
+              </button>
+              <button
+                type="button"
+                aria-pressed={form.weekly}
+                className={chip(form.weekly)}
+                onClick={() => set("weekly", true)}
+              >
+                {form.date ? `毎週${WEEKDAY_JA[new Date(`${form.date}T00:00:00Z`).getUTCDay()]}曜` : "毎週"}
+              </button>
+            </div>
+            {form.weekly && form.date && (
+              <p className="text-sm text-muted-foreground">
+                {[form.date, ...weeklyDatesAfter(form.date, new Set())].map(md).join("・")}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">

@@ -166,7 +166,7 @@ const adminSecondary: ListItem[] = [
   { label: "講師管理", href: "/admin/teachers", icon: GraduationCap },
   { label: "大学データ", href: "/admin/universities", icon: Database },
   { label: "合格者答案", href: "/admin/passers", icon: Trophy },
-  { label: "セッション", href: "/admin/sessions", icon: ClipboardList },
+  { label: "授業の予定", href: "/admin/sessions", icon: ClipboardList },
 ];
 
 const teacherSecondary: ListItem[] = [

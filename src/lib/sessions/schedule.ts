@@ -115,3 +115,15 @@ export function countRoomOverlaps(
       overlaps(slot, s)
   ).length;
 }
+
+/**
+ * 「授業を入れる」で毎週を選んだとき、最初の回のあとに月末まで作る日（同じ曜日、休校日は除く）。
+ * 最初の日そのものは含めない（最初の回は選んだ日に必ず作る）。
+ */
+export function weeklyDatesAfter(date: string, closureDates: Set<string>): string[] {
+  const out: string[] = [];
+  for (let d = addDays(date, 7); d.slice(0, 7) === date.slice(0, 7); d = addDays(d, 7)) {
+    if (!closureDates.has(d)) out.push(d);
+  }
+  return out;
+}

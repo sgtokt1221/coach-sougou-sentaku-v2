@@ -15,6 +15,30 @@ import { sanitizeForStudent } from "@/lib/api/session-sanitize";
 import { shouldMarkEnded } from "@/lib/types/session";
 import type { Session, SessionType } from "@/lib/types/session";
 import { formatSessionTimeJst } from "@/lib/notifications/push-payload";
+import { weeklyDatesAfter } from "@/lib/sessions/schedule";
+
+const WEEKDAY_JA = ["日", "月", "火", "水", "木", "金", "土"];
+
+/** 「授業を入れる」で毎週を選んだときの知らせ。月末までの回をまとめて1通にする */
+async function notifyStudentOfWeekly(
+  studentId: string,
+  session: { id: string; scheduledAt: string; teacherName?: string },
+  count: number
+): Promise<void> {
+  const date = session.scheduledAt.slice(0, 10);
+  const weekday = WEEKDAY_JA[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  const teacher = session.teacherName ? ` / ${session.teacherName}` : "";
+  const { sendFcmToUser } = await import("@/lib/chat/conversation");
+  await sendFcmToUser(
+    studentId,
+    {
+      title: "毎週の授業が予定されました",
+      body: `毎週${weekday}曜 ${session.scheduledAt.slice(11, 16)}〜${teacher}（${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}から今月${count}回）`,
+      url: `/student/sessions/${session.id}`,
+    },
+    "session"
+  );
+}
 
 const TYPE_LABEL: Record<SessionType, string> = {
   coaching: "コーチング",
@@ -258,6 +282,8 @@ export async function POST(request: NextRequest) {
 
   let created: Session;
   let isNew = true;
+  /** 毎週で作った今月の回の数（0 は1回だけ） */
+  let weeklyCount = 0;
   try {
     const studentDoc = await adminDb.doc(`users/${body.studentId}`).get();
     const studentData = studentDoc.data();
@@ -311,27 +337,80 @@ export async function POST(request: NextRequest) {
       updatedAt: now,
     };
 
-    if (body.clientRequestId) {
-      // 「もう一度」で同じ要求が2回届いても1件にする。同じ ID の2回目は作ったものを返す
-      const ref = adminDb.doc(`sessions/lesson_${body.clientRequestId}`);
-      try {
-        await ref.create(data);
-      } catch (e) {
-        if ((e as { code?: number }).code !== 6) throw e;
-        const existing = await ref.get();
-        const ex = existing.data() as Session | undefined;
-        if (!ex || ex.studentId !== data.studentId || ex.createdByAdminId !== authResult.uid) {
-          return NextResponse.json({ error: "要求IDが重なりました" }, { status: 409 });
-        }
-        isNew = false;
-        created = { ...ex, id: ref.id };
-        return NextResponse.json(created, { status: 200 });
-      }
-      created = { ...data, id: ref.id } as Session;
-    } else {
-      const ref = await adminDb.collection("sessions").add(data);
-      created = { ...data, id: ref.id } as Session;
+    // 毎週: 毎週の授業の登録と、選んだ日のあと月末までの回（同じ曜日・休校日は除く）も一緒に作る
+    const weekly = body.repeatWeekly === true;
+    const date = scheduledAt.slice(0, 10);
+    const time = scheduledAt.slice(11, 16);
+    let extraDates: string[] = [];
+    let orgId: string | null = null;
+    if (weekly) {
+      orgId = ((await adminDb.doc(`users/${authResult.uid}`).get()).data()?.organizationId as string | undefined) ?? null;
+      const closureSnap = orgId
+        ? await adminDb.collection("closureDays").where("organizationId", "==", orgId).get()
+        : await adminDb.collection("closureDays").where("createdByAdminId", "==", authResult.uid).get();
+      const closures = new Set(
+        closureSnap.docs.map((d) => d.data().date).filter((v): v is string => typeof v === "string")
+      );
+      extraDates = weeklyDatesAfter(date, closures);
     }
+
+    // 「もう一度」で同じ要求が2回届いても1件にする。同じ ID の2回目は作ったものを返す
+    const firstRef = body.clientRequestId
+      ? adminDb.doc(`sessions/lesson_${body.clientRequestId}`)
+      : adminDb.collection("sessions").doc();
+    const tplRef = weekly
+      ? body.clientRequestId
+        ? adminDb.doc(`recurringClassTemplates/weekly_${body.clientRequestId}`)
+        : adminDb.collection("recurringClassTemplates").doc()
+      : null;
+    const first = tplRef ? { ...data, recurringTemplateId: tplRef.id, occurrenceDate: date } : data;
+    const batch = adminDb.batch();
+    batch.create(firstRef, first);
+    if (tplRef) {
+      batch.create(tplRef, {
+        id: tplRef.id,
+        studentId: data.studentId,
+        studentName: data.studentName,
+        teacherId: data.teacherId,
+        teacherName: data.teacherName,
+        type: "general",
+        isResearch: data.isResearch,
+        weekday: new Date(`${date}T00:00:00Z`).getUTCDay(),
+        startTime: time,
+        duration: data.duration ?? null,
+        format: data.format,
+        roomId: data.roomId ?? null,
+        active: true,
+        skippedDates: [],
+        createdByAdminId: authResult.uid,
+        ...(orgId ? { organizationId: orgId } : {}),
+        createdAt: now,
+        updatedAt: now,
+      });
+      for (const d of extraDates) {
+        batch.create(adminDb.collection("sessions").doc(), {
+          ...data,
+          scheduledAt: `${d}T${time}:00`,
+          recurringTemplateId: tplRef.id,
+          occurrenceDate: d,
+        });
+      }
+    }
+    try {
+      await batch.commit();
+    } catch (e) {
+      if (!body.clientRequestId || (e as { code?: number }).code !== 6) throw e;
+      const existing = await firstRef.get();
+      const ex = existing.data() as Session | undefined;
+      if (!ex || ex.studentId !== data.studentId || ex.createdByAdminId !== authResult.uid) {
+        return NextResponse.json({ error: "要求IDが重なりました" }, { status: 409 });
+      }
+      isNew = false;
+      created = { ...ex, id: firstRef.id };
+      return NextResponse.json(created, { status: 200 });
+    }
+    created = { ...first, id: firstRef.id } as Session;
+    weeklyCount = tplRef ? 1 + extraDates.length : 0;
   } catch (error) {
     console.error("Failed to create session:", error);
     return NextResponse.json(
@@ -343,16 +422,20 @@ export async function POST(request: NextRequest) {
   // 通知は保存のあと。届かなくても作成は成功として返す（以前は通知の失敗で 500 になり、画面が作り直していた）
   if (isNew) {
     try {
-      await notifyStudentOfSession(created.studentId, {
-        id: created.id,
-        scheduledAt: created.scheduledAt,
-        teacherName: created.teacherName,
-        type: created.type,
-      });
+      if (weeklyCount > 0) {
+        await notifyStudentOfWeekly(created.studentId, created, weeklyCount);
+      } else {
+        await notifyStudentOfSession(created.studentId, {
+          id: created.id,
+          scheduledAt: created.scheduledAt,
+          teacherName: created.teacherName,
+          type: created.type,
+        });
+      }
     } catch (e) {
       console.warn("[sessions] 作成の通知に失敗:", e);
     }
   }
 
-  return NextResponse.json(created, { status: 201 });
+  return NextResponse.json({ ...created, ...(weeklyCount > 0 ? { weeklyCount } : {}) }, { status: 201 });
 }

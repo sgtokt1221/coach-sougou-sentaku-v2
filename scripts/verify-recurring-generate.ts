@@ -8,6 +8,7 @@ import {
   existingKeysOf,
   sessionRangeForMonth,
 } from "../src/lib/recurring-class/generate";
+import { weeklyDatesAfter } from "../src/lib/sessions/schedule";
 import type { GenSlot } from "../src/lib/types/recurring-class";
 
 let failed = false;
@@ -78,6 +79,17 @@ check(run({ existing: other }).toCreate.length === 4, "別の生徒の回とは�
 
 // 同じ登録が2件（同じ生徒・同じ時刻）でも1回だけ
 check(run({ slots: [slot(), slot({ templateId: "tpl2" })] }).toCreate.length === 4, "同じ生徒・同じ日時は1回だけ");
+
+// 授業を入れるで「毎週」: 選んだ日のあと月末まで、休校日は除く
+check(
+  JSON.stringify(weeklyDatesAfter("2026-12-05", new Set(["2026-12-19"]))) === JSON.stringify(["2026-12-12", "2026-12-26"]),
+  "毎週: 12/5 から月末まで（12/19 は休校）"
+);
+check(weeklyDatesAfter("2026-12-28", new Set()).length === 0, "毎週: 月末の週なら足す回は無い");
+check(
+  JSON.stringify(weeklyDatesAfter("2027-02-01", new Set())) === JSON.stringify(["2027-02-08", "2027-02-15", "2027-02-22"]),
+  "毎週: 2月"
+);
 
 if (failed) {
   console.error("失敗あり");
