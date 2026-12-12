@@ -21,6 +21,7 @@ import type { Session } from "@/lib/types/session";
 import type { StudentListItem, TeacherListItem } from "@/lib/types/admin";
 import {
   findClashes,
+  lessonEndOptions,
   lessonTimeOptions,
   splitScheduledAt,
   toScheduledAt,
@@ -100,8 +101,6 @@ const EMPTY: Form = {
 
 const WEEKDAY_JA = ["日", "月", "火", "水", "木", "金", "土"];
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
-
-const DURATIONS = [60, 90, 120];
 
 function newRequestId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -357,20 +356,21 @@ export default function LessonCreateSheet({
               </select>
             </div>
             <div className="space-y-1.5">
-              <span className={fieldLabel}>長さ</span>
-              <div className="flex gap-1.5">
-                {(DURATIONS.includes(form.duration) ? DURATIONS : [...DURATIONS, form.duration].sort((x, y) => x - y)).map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={form.duration === n}
-                    className={cn(chip(form.duration === n), "flex-1 text-sm")}
-                    onClick={() => set("duration", n)}
-                  >
-                    {n}分
-                  </button>
+              <label htmlFor="lesson-end" className={fieldLabel}>
+                おわり
+              </label>
+              <select
+                id="lesson-end"
+                className={control}
+                value={form.duration}
+                onChange={(e) => set("duration", Number(e.target.value))}
+              >
+                {lessonEndOptions(form.time, form.duration).map((o) => (
+                  <option key={o.duration} value={o.duration}>
+                    {o.label}
+                  </option>
                 ))}
-              </div>
+              </select>
             </div>
           </div>
 

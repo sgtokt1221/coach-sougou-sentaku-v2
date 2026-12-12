@@ -73,6 +73,29 @@ export function lessonTimeOptions(current?: string): string[] {
   return current && !base.includes(current) ? [...base, current].sort() : base;
 }
 
+/**
+ * 「おわり」の選択肢。値は長さ（分）、見出しは終わる時刻。
+ * 30分〜4時間を15分刻みで出し、今の長さが外れていれば足す（選び直しても消えない）。
+ */
+export function lessonEndOptions(
+  start: string,
+  currentDuration?: number
+): { duration: number; label: string }[] {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(start);
+  const startMin = m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  const durations = Array.from({ length: 15 }, (_, i) => 30 + i * 15);
+  if (currentDuration && currentDuration > 0 && !durations.includes(currentDuration)) {
+    durations.push(currentDuration);
+    durations.sort((a, b) => a - b);
+  }
+  return durations.map((d) => {
+    if (startMin === null) return { duration: d, label: `${d}分` };
+    const end = (startMin + d) % (24 * 60);
+    const hm = `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`;
+    return { duration: d, label: `${hm}（${d}分）` };
+  });
+}
+
 type ClashSession = Slot & {
   id: string;
   status: string;

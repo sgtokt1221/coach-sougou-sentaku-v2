@@ -5,7 +5,7 @@ import { MapPin, Video } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { addDays, splitScheduledAt } from "@/lib/sessions/schedule";
 import type { Session } from "@/lib/types/session";
-import { lessonTimeRange, lessonTone } from "@/components/admin/lesson-ui";
+import { lessonTimeRange } from "@/components/admin/lesson-ui";
 
 /** 表示 100% のときの1時間の高さ（px）。30分のます目はこの半分 */
 const BASE_HOUR_PX = 64;
@@ -558,8 +558,8 @@ export default function SessionCalendar({
                     className={cn(
                       "hover:bg-primary/5 absolute inset-x-0 cursor-default",
                       min % 60 === 0
-                        ? "border-t"
-                        : "border-border/50 border-t border-dashed"
+                        ? "border-border border-t"
+                        : "border-border/40 border-t border-dashed"
                     )}
                     style={{ top: topOf(min), height: SLOT_PX }}
                     onPointerDown={(e) => {
@@ -610,7 +610,7 @@ export default function SessionCalendar({
                   const s = p.session;
                   const pos = shownPos(p);
                   const duration = pos.duration;
-                  const tone = lessonTone(s);
+                  const tone = calendarTone(s);
                   const cancelled = s.status === "cancelled";
                   const scheduled = s.status === "scheduled";
                   const noTeacher = !s.teacherId && s.type !== "group_review";
@@ -693,6 +693,16 @@ export default function SessionCalendar({
                           ? s.theme || "グループ添削"
                           : s.studentName}
                       </span>
+                      {/* 何の授業か（今日のテーマがあればそれ、無ければ種類） */}
+                      <span
+                        className={cn(
+                          "truncate font-medium",
+                          compact ? "text-[11px]" : "text-xs",
+                          !cancelled && tone.fg
+                        )}
+                      >
+                        {lessonNameOf(s)}
+                      </span>
                       {!compact && (
                         <>
                           <span
@@ -723,7 +733,9 @@ export default function SessionCalendar({
                             >
                               {cancelled
                                 ? "止めている"
-                                : `${s.isResearch ? "探究授業" : "面談"}・${s.format === "online" ? "オンライン" : "対面"}`}
+                                : s.format === "online"
+                                  ? "オンライン"
+                                  : "対面"}
                             </span>
                           ) : null}
                           {!full ? null : weekly ? (
@@ -791,4 +803,29 @@ export default function SessionCalendar({
       </div>
     </div>
   );
+}
+
+/** カレンダーの授業カードの色。白地の表の上で見分けられるよう、塗りつぶしにする */
+function calendarTone(s: Pick<Session, "teacherId" | "isResearch" | "type">) {
+  if (!s.teacherId && s.type !== "group_review") {
+    return {
+      bg: "bg-[#fdecea] text-[#8a1c0e] ring-1 ring-inset ring-[#b42318]/50 dark:bg-red-950 dark:text-red-100",
+      fg: "text-[#8a1c0e] dark:text-red-200",
+    };
+  }
+  if (s.type === "group_review") {
+    return { bg: "bg-[#9a5b0b] text-white", fg: "text-white/90" };
+  }
+  if (s.isResearch) {
+    return { bg: "bg-[#5b4bb7] text-white", fg: "text-white/90" };
+  }
+  return { bg: "bg-[#0f766e] text-white", fg: "text-white/90" };
+}
+
+/** 授業カードの2行目に出す「何の授業か」 */
+function lessonNameOf(
+  s: Pick<Session, "type" | "isResearch" | "prepPlan">
+): string {
+  if (s.type === "group_review") return "グループ添削";
+  return s.prepPlan?.theme?.trim() || (s.isResearch ? "探究授業" : "面談");
 }

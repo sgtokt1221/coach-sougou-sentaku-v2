@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { authFetch } from "@/lib/api/client";
 import { usePersistentDraft } from "@/hooks/usePersistentDraft";
-import { addDays, addMinutesToTime, lessonTimeOptions } from "@/lib/sessions/schedule";
+import { addDays, addMinutesToTime, lessonEndOptions, lessonTimeOptions } from "@/lib/sessions/schedule";
 import type { Session } from "@/lib/types/session";
 import type { Room } from "@/lib/types/room";
 import type { RecurringClassTemplate } from "@/lib/types/recurring-class";
@@ -82,7 +82,6 @@ function weeklyRoomFull(form: Form, rooms: Room[], templates: RecurringClassTemp
   );
 }
 
-const DURATIONS = [60, 90, 120];
 
 /** 足すときに決まっていること（表でなぞった曜日・時刻・長さ、生徒の「毎週を決める」） */
 export interface RecurringCreateInitial {
@@ -226,22 +225,21 @@ function Fields({
           </select>
         </div>
         <div className="space-y-1.5">
-          <span className={fieldLabel}>長さ</span>
-          <div className="flex gap-1.5">
-            {(DURATIONS.includes(form.duration) ? DURATIONS : [...DURATIONS, form.duration].sort((x, y) => x - y)).map(
-              (n) => (
-                <button
-                  key={n}
-                  type="button"
-                  aria-pressed={form.duration === n}
-                  className={cn(chip(form.duration === n), "flex-1 text-sm")}
-                  onClick={() => set("duration", n)}
-                >
-                  {n}分
-                </button>
-              )
-            )}
-          </div>
+          <label htmlFor={`${idPrefix}-end`} className={fieldLabel}>
+            おわり
+          </label>
+          <select
+            id={`${idPrefix}-end`}
+            className={control}
+            value={form.duration}
+            onChange={(e) => set("duration", Number(e.target.value))}
+          >
+            {lessonEndOptions(form.time, form.duration).map((o) => (
+              <option key={o.duration} value={o.duration}>
+                {o.label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

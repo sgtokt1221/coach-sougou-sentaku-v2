@@ -19,6 +19,7 @@ import type { Session } from "@/lib/types/session";
 import type { StudentListItem, TeacherListItem } from "@/lib/types/admin";
 import {
   findClashes,
+  lessonEndOptions,
   lessonTimeOptions,
   splitScheduledAt,
   toScheduledAt,
@@ -50,7 +51,6 @@ interface Props {
   sessions: Session[];
 }
 
-const DURATIONS = [30, 45, 60, 90, 120, 150, 180];
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -253,9 +253,6 @@ export default function LessonEditDialog({
   const kindLabel = SESSION_KIND_LABELS[typeResearchToKind(current.type, current.isResearch)];
   const d = splitScheduledAt(current.scheduledAt);
   const formatLocked = current.status !== "scheduled";
-  const durations = DURATIONS.includes(current.duration ?? 60)
-    ? DURATIONS
-    : [...DURATIONS, current.duration ?? 60].sort((a, b) => a - b);
   // 講師の候補に今の講師がいない（別の塾へ移った等）ときも、今の値は出しておく
   const staffOptions =
     current.teacherId && !staff.some((t) => t.uid === current.teacherId)
@@ -345,7 +342,7 @@ export default function LessonEditDialog({
             </div>
             <div className="space-y-1.5">
               <label htmlFor="edit-duration" className={lessonFieldLabel}>
-                長さ
+                おわり
               </label>
               <select
                 id="edit-duration"
@@ -357,9 +354,9 @@ export default function LessonEditDialog({
                   void save({ duration: v });
                 }}
               >
-                {durations.map((n) => (
-                  <option key={n} value={n}>
-                    {n}分
+                {lessonEndOptions(time, current.duration ?? 60).map((o) => (
+                  <option key={o.duration} value={o.duration}>
+                    {o.label}
                   </option>
                 ))}
               </select>
