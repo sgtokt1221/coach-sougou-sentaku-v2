@@ -1418,8 +1418,9 @@
   outline: 3px solid #0f766e;
   outline-offset: 3px;
 }
-.consult-orb > * {
-  z-index: 1;
+/* AI が考えている間は色の流れを速める */
+.consult-orb-busy::before {
+  animation-duration: 1.6s;
 }
 @keyframes orb-spin {
   to {

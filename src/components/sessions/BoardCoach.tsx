@@ -8,7 +8,6 @@ import {
   Pause,
   Play,
   Send,
-  Sparkles,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -413,16 +412,11 @@ export function TeacherConsult({ sessionId }: { sessionId: string }) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => show(!open)}
-        className="consult-orb fixed right-4 bottom-[calc(var(--app-bottom-nav-offset,0px)+1.25rem)] z-40 sm:right-6"
-      >
-        {sending ? (
-          <Loader2 className="relative size-6 animate-spin" />
-        ) : open ? (
-          <X className="relative size-6" />
-        ) : (
-          <Sparkles className="relative size-6" />
+        className={cn(
+          "consult-orb fixed right-4 bottom-[calc(var(--app-bottom-nav-offset,0px)+1.25rem)] z-40 sm:right-6",
+          sending && "consult-orb-busy"
         )}
-      </button>
+      />
     </>
   );
 }
