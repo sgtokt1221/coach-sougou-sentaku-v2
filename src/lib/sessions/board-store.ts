@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import type { Session } from "@/lib/types/session";
+import type { PracticeQuestion } from "@/lib/types/growth-report";
 import { documentTypeLabel } from "@/lib/documents/kind";
 import {
   activeBoardItem,
@@ -166,6 +167,36 @@ export function showPracticeQuestion(
     }
     const item = toBoardItem(q, randomUUID(), now);
     return { ...state, items: [...state.items, item], activeItemId: item.id };
+  });
+}
+
+/**
+ * 今日使う類題を直したら、生徒の画面にいま出している類題の問題文もそろえる
+ * （先生が出題中の問題を書き換えると、生徒の画面でもその場で変わる）。
+ * 出していない類題・前に出した問題の写しは変えない。
+ */
+export async function syncShownPracticePrompt(
+  db: Firestore,
+  sessionId: string,
+  questions: Pick<PracticeQuestion, "id" | "type" | "title">[]
+) {
+  const board = await loadBoard(db, sessionId);
+  const active = board ? activeBoardItem(board) : null;
+  if (!active || active.source.type !== "practice") return;
+  const questionId = active.source.questionId;
+  const q = questions.find((x) => x.id === questionId);
+  const prompt = q?.title.trim();
+  if (!q || !prompt) return;
+  const kind = q.type === "interview" ? "interview" : "essay";
+  if (active.prompt === prompt && active.kind === kind) return;
+  await updateBoard(db, sessionId, (state) => {
+    if (state.activeItemId !== active.id) return state;
+    return {
+      ...state,
+      items: state.items.map((i) =>
+        i.id === active.id ? { ...i, prompt, kind } : i
+      ),
+    };
   });
 }
 

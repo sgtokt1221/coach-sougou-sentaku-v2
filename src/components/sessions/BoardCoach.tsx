@@ -5,8 +5,6 @@ import { doc, onSnapshot } from "firebase/firestore";
 import {
   Lightbulb,
   Loader2,
-  Pause,
-  Play,
   Send,
   X,
 } from "lucide-react";
@@ -209,19 +207,13 @@ export function StudentBoardCoach({
   );
 }
 
-/** 先生: 生徒と AI コーチのやりとりを見る・止める */
+/** 先生: 生徒と AI コーチのやりとりを見る */
 export function TeacherBoardCoach({
   sessionId,
   itemId,
-  paused,
-  pauseBusy,
-  onTogglePause,
 }: {
   sessionId: string;
   itemId: string;
-  paused: boolean;
-  pauseBusy: boolean;
-  onTogglePause: () => void;
 }) {
   const url = `/api/admin/sessions/${sessionId}/board/items/${itemId}/coach`;
   const [messages, setMessages] = useState<BoardCoachMessage[]>([]);
@@ -284,21 +276,6 @@ export function TeacherBoardCoach({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="mr-auto text-sm font-semibold">生徒の AI コーチ</h3>
-        <Button
-          size="sm"
-          variant={paused ? "default" : "outline"}
-          disabled={pauseBusy}
-          onClick={onTogglePause}
-        >
-          {pauseBusy ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : paused ? (
-            <Play className="size-4" />
-          ) : (
-            <Pause className="size-4" />
-          )}
-          {paused ? "AI コーチを動かす" : "AI コーチを止める"}
-        </Button>
       </div>
       <MessageList messages={messages} you="生徒" />
     </div>

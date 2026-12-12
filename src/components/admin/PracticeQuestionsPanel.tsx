@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FileText, Mic, ChevronUp, ChevronDown, X } from "lucide-react";
+import { FileText, Mic, ChevronUp, ChevronDown, Loader2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,6 +25,15 @@ import type { HomeworkAssignment } from "@/lib/types/homework";
  * - editing=false: usage 別タブで一覧表示 (canAssign で宿題配布ボタン)
  * - editing=true: value/onChange の制御コンポーネントとして編集 UI を描画
  */
+/** 授業中、類題を生徒の画面に出す（セッションの類題の欄だけ） */
+export interface PracticeShowControl {
+  /** いま生徒の画面に出している類題の id */
+  shownQuestionId: string | null;
+  /** 出している途中の類題の id */
+  busyId: string | null;
+  onShow: (questionId: string) => void;
+}
+
 interface Props {
   questions: PracticeQuestion[];
   studentId: string;
@@ -39,6 +48,7 @@ interface Props {
   value?: PracticeQuestion[];
   /** 編集変更ハンドラ */
   onChange?: (qs: PracticeQuestion[]) => void;
+  showControl?: PracticeShowControl;
 }
 
 export function PracticeQuestionsPanel({
@@ -50,10 +60,15 @@ export function PracticeQuestionsPanel({
   editing,
   value,
   onChange,
+  showControl,
 }: Props) {
   if (editing) {
     return (
-      <PracticeQuestionsEditor value={value ?? []} onChange={onChange ?? (() => {})} />
+      <PracticeQuestionsEditor
+        value={value ?? []}
+        onChange={onChange ?? (() => {})}
+        showControl={showControl}
+      />
     );
   }
   if (questions.length === 0) {
@@ -70,6 +85,7 @@ export function PracticeQuestionsPanel({
       contextType={contextType}
       contextId={contextId}
       canAssign={canAssign}
+      showControl={showControl}
     />
   );
 }
@@ -78,9 +94,11 @@ export function PracticeQuestionsPanel({
 function PracticeQuestionsEditor({
   value,
   onChange,
+  showControl,
 }: {
   value: PracticeQuestion[];
   onChange: (qs: PracticeQuestion[]) => void;
+  showControl?: PracticeShowControl;
 }) {
   return (
     <div className="space-y-2">
@@ -143,12 +161,20 @@ function PracticeQuestionsEditor({
             >
               <ChevronDown className="size-4" />
             </Button>
+            {showControl && (
+              <ShowButton
+                className="ml-auto"
+                control={showControl}
+                questionId={q.id}
+                disabled={!q.title.trim()}
+              />
+            )}
             <Button
               variant="ghost"
               size="icon"
               onClick={() => onChange(value.filter((_, idx) => idx !== i))}
               aria-label="この類題を削除"
-              className="ml-auto"
+              className={showControl ? undefined : "ml-auto"}
             >
               <X className="size-4" />
             </Button>
@@ -238,12 +264,14 @@ function PracticeQuestionsList({
   contextType,
   contextId,
   canAssign,
+  showControl,
 }: {
   questions: PracticeQuestion[];
   studentId: string;
   contextType: "report" | "session";
   contextId: string;
   canAssign?: boolean;
+  showControl?: PracticeShowControl;
 }) {
   const { data: assignments, mutate: mutateAssignments } = useAuthSWR<
     HomeworkAssignment[]
@@ -295,6 +323,7 @@ function PracticeQuestionsList({
             key={pq.id}
             pq={pq}
             variant={variant}
+            showControl={showControl}
             assignmentControl={
               canAssign && studentId && contextId
                 ? {
@@ -374,9 +403,11 @@ function PracticeQuestionCard({
   pq,
   variant,
   assignmentControl,
+  showControl,
 }: {
   pq: PracticeQuestion;
   variant: "primary" | "secondary";
+  showControl?: PracticeShowControl;
   assignmentControl?: {
     studentId: string;
     contextType: "report" | "session";
@@ -432,6 +463,13 @@ function PracticeQuestionCard({
           <Badge variant="outline" className="text-[10px]">
             目安 {pq.estimatedMinutes} 分
           </Badge>
+        )}
+        {showControl && (
+          <ShowButton
+            className="ml-auto normal-case tracking-normal print:hidden"
+            control={showControl}
+            questionId={pq.id}
+          />
         )}
       </div>
       <p className="mt-1 text-sm font-medium leading-snug">{pq.title}</p>
@@ -509,5 +547,33 @@ function PracticeQuestionCard({
         </div>
       )}
     </div>
+  );
+}
+
+/** 類題を生徒の画面に出すボタン（出している類題は「表示中」） */
+function ShowButton({
+  control,
+  questionId,
+  disabled,
+  className,
+}: {
+  control: PracticeShowControl;
+  questionId: string;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const shown = control.shownQuestionId === questionId;
+  const busy = control.busyId === questionId;
+  return (
+    <Button
+      size="sm"
+      variant={shown ? "secondary" : "default"}
+      className={className}
+      disabled={disabled || shown || control.busyId !== null}
+      onClick={() => control.onShow(questionId)}
+    >
+      {busy && <Loader2 className="size-4 animate-spin" />}
+      {shown ? "表示中" : "出す"}
+    </Button>
   );
 }

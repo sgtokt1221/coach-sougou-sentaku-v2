@@ -32,7 +32,7 @@ export interface BoardItem {
   id: string;
   /** 面接は質問だけを出す（答えは口頭） */
   kind: BoardItemKind;
-  /** 出した時点の問題文の写し。あとで類題を直しても変わらない */
+  /** 出した時点の問題文の写し。出している間に類題を直すとそろえる（syncShownPracticePrompt）。下げた後は変わらない */
   prompt: string;
   source: BoardItemSource;
   /** 字数の目安（書類の目標字数）。無ければ問題文の「600字」などから取る */

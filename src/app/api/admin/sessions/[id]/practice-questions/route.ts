@@ -6,6 +6,7 @@ import {
   writeSessionField,
 } from "@/lib/api/session-field-write";
 import type { Session } from "@/lib/types/session";
+import { syncShownPracticePrompt } from "@/lib/sessions/board-store";
 import type { PracticeQuestion } from "@/lib/types/growth-report";
 
 /**
@@ -133,6 +134,13 @@ export async function PATCH(
       { error: SESSION_CONFLICT_MESSAGE, updatedAt: result.conflict },
       { status: 409 },
     );
+  }
+
+  // 生徒の画面に出している類題を直したら、その場で生徒の問題文も変える
+  try {
+    await syncShownPracticePrompt(adminDb, id, practiceQuestions);
+  } catch (err) {
+    console.error("[practice-questions] 出している問題をそろえられませんでした", err);
   }
 
   return NextResponse.json({ practiceQuestions, updatedAt: result.version });

@@ -32,7 +32,6 @@ import {
   activeBoardItem,
   boardCharLimit,
   boardItemLabel,
-  isCoachPaused,
   isWritableItem,
   type BoardItem,
   type BoardText,
@@ -96,12 +95,6 @@ function StudentAnswer({ item, text }: { item: BoardItem; text?: BoardText }) {
     </div>
   );
 }
-
-const USAGE_LABELS: Record<BoardQuestion["usage"], string> = {
-  lesson: "授業",
-  extra: "予備",
-  homework: "宿題",
-};
 
 /** 授業中、類題を生徒の画面に出す・下げる */
 export function SessionBoardPanel({
@@ -201,7 +194,6 @@ export function SessionBoardPanel({
 
   const board = data?.board ?? null;
   const shown = activeBoardItem(board);
-  const questions = data?.questions ?? [];
   const texts = data?.texts ?? {};
   const documents = data?.documents ?? [];
   const isRewrite = (i: BoardItem) =>
@@ -298,14 +290,6 @@ export function SessionBoardPanel({
                       key={`coach-${shown.id}`}
                       sessionId={sessionId}
                       itemId={shown.id}
-                      paused={isCoachPaused(board)}
-                      pauseBusy={busy === "coachPause"}
-                      onTogglePause={() =>
-                        void send("coachPause", {
-                          action: "coachPause",
-                          paused: !isCoachPaused(board),
-                        })
-                      }
                     />
                   </div>
                 )}
@@ -316,45 +300,6 @@ export function SessionBoardPanel({
               </p>
             )}
 
-            {questions.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                類題はまだありません
-              </p>
-            ) : (
-              <ul className="divide-y">
-                {questions.map((q) => {
-                  const isShown =
-                    shown?.source.type === "practice" &&
-                    shown.source.questionId === q.id &&
-                    shown.prompt === q.title;
-                  return (
-                    <li key={q.id} className="flex items-center gap-3 py-2.5">
-                      <span className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 text-xs">
-                        {q.type === "interview" ? "面接" : "小論文"}・
-                        {USAGE_LABELS[q.usage]}
-                      </span>
-                      <span className="min-w-0 flex-1 text-sm">{q.title}</span>
-                      <Button
-                        size="sm"
-                        variant={isShown ? "secondary" : "default"}
-                        disabled={busy !== null || isShown}
-                        onClick={() =>
-                          void send(q.id, {
-                            action: "show",
-                            questionId: q.id,
-                          })
-                        }
-                      >
-                        {busy === q.id && (
-                          <Loader2 className="size-4 animate-spin" />
-                        )}
-                        {isShown ? "表示中" : "出す"}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
             <SegmentControl
               value={listTab}
               onChange={(v) => setListTab(v as typeof listTab)}
