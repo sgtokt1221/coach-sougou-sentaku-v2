@@ -44,6 +44,73 @@ function MessageList({
   );
 }
 
+/** 質問の欄と「聞く」を横に並べる（生徒・先生とも同じ形）。書きかけは端末に残す */
+function AskBox({
+  id,
+  draftKey,
+  placeholder,
+  sending,
+  onSend,
+}: {
+  id: string;
+  draftKey: string;
+  placeholder: string;
+  sending: boolean;
+  /** 送れたら true（欄を空にする） */
+  onSend: (question: string) => Promise<boolean>;
+}) {
+  const [question, setQuestion] = useState(() =>
+    typeof window === "undefined" ? "" : (localStorage.getItem(draftKey) ?? "")
+  );
+  useEffect(() => {
+    if (question) localStorage.setItem(draftKey, question);
+    else localStorage.removeItem(draftKey);
+  }, [draftKey, question]);
+  async function send() {
+    const q = question.trim();
+    if (!q || sending) return;
+    if (await onSend(q)) setQuestion("");
+  }
+  return (
+    <div className="flex items-end gap-2">
+      <label htmlFor={id} className="sr-only">
+        {placeholder}
+      </label>
+      <textarea
+        id={id}
+        value={question}
+        maxLength={BOARD_COACH_QUESTION_MAX}
+        onChange={(e) => setQuestion(e.target.value)}
+        onKeyDown={(e) => {
+          if (
+            e.key === "Enter" &&
+            (e.metaKey || e.ctrlKey) &&
+            !e.nativeEvent.isComposing
+          ) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+        rows={2}
+        placeholder={placeholder}
+        className="bg-background min-w-0 flex-1 resize-y rounded-md border px-3 py-2 text-base sm:text-sm"
+      />
+      <Button
+        size="sm"
+        disabled={!question.trim() || sending}
+        onClick={() => void send()}
+      >
+        {sending ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <Send className="size-4" />
+        )}
+        聞く
+      </Button>
+    </div>
+  );
+}
+
 /** 生徒: 授業中に AI コーチに聞く */
 export function StudentBoardCoach({
   sessionId,
@@ -58,11 +125,7 @@ export function StudentBoardCoach({
   flushRef: MutableRefObject<(() => Promise<void>) | null>;
 }) {
   const url = `/api/student/sessions/${sessionId}/board/items/${itemId}/coach`;
-  const draftKey = `board-coach-draft:${itemId}`;
   const [messages, setMessages] = useState<BoardCoachMessage[]>([]);
-  const [question, setQuestion] = useState(() =>
-    typeof window === "undefined" ? "" : (localStorage.getItem(draftKey) ?? "")
-  );
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,15 +142,8 @@ export function StudentBoardCoach({
     };
   }, [url]);
 
-  // 書きかけの質問は端末に残す（送るまで消えない）
-  useEffect(() => {
-    if (question) localStorage.setItem(draftKey, question);
-    else localStorage.removeItem(draftKey);
-  }, [draftKey, question]);
-
-  async function send() {
-    const q = question.trim();
-    if (!q || sending || paused) return;
+  async function send(q: string): Promise<boolean> {
+    if (paused) return false;
     setSending(true);
     setError(null);
     try {
@@ -100,9 +156,10 @@ export function StudentBoardCoach({
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "AI コーチに聞けませんでした");
       setMessages(readBoardCoach(json));
-      setQuestion("");
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "AI コーチに聞けませんでした");
+      return false;
     } finally {
       setSending(false);
     }
@@ -117,54 +174,20 @@ export function StudentBoardCoach({
           先生が AI コーチを止めています
         </p>
       ) : (
-        <div className="flex items-end gap-2">
-          <label htmlFor={`board-coach-${itemId}`} className="sr-only">
-            AI コーチに聞く
-          </label>
-          <textarea
-            id={`board-coach-${itemId}`}
-            value={question}
-            maxLength={BOARD_COACH_QUESTION_MAX}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                (e.metaKey || e.ctrlKey) &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-            rows={2}
-            placeholder="AI コーチに聞く"
-            className="bg-background min-w-0 flex-1 resize-y rounded-md border px-3 py-2 text-base sm:text-sm"
-          />
-          <Button
-            size="sm"
-            disabled={!question.trim() || sending}
-            onClick={() => void send()}
-          >
-            {sending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Send className="size-4" />
-            )}
-            聞く
-          </Button>
-        </div>
+        <AskBox
+          id={`board-coach-${itemId}`}
+          draftKey={`board-coach-draft:${itemId}`}
+          placeholder="AI コーチに聞く"
+          sending={sending}
+          onSend={send}
+        />
       )}
       {error && <p className="text-destructive text-sm">{error}</p>}
     </div>
   );
 }
 
-interface TeacherHint {
-  text: string;
-  at: string;
-}
-
-/** 先生: 生徒と AI コーチのやりとりを見る・止める・ヒントを出す */
+/** 先生: 生徒と AI コーチのやりとりを見る・止める */
 export function TeacherBoardCoach({
   sessionId,
   itemId,
@@ -180,16 +203,13 @@ export function TeacherBoardCoach({
 }) {
   const url = `/api/admin/sessions/${sessionId}/board/items/${itemId}/coach`;
   const [messages, setMessages] = useState<BoardCoachMessage[]>([]);
-  const [hint, setHint] = useState<TeacherHint | null>(null);
-  const [hintBusy, setHintBusy] = useState(false);
-  const [hintError, setHintError] = useState<string | null>(null);
 
   useEffect(() => {
     let stopped = false;
     let unsub: (() => void) | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
-    // ヒントは先生だけの場所にあるので API で読む。購読できないときはやりとりもこれで追う
+    // 購読できないとき（担当でない管理者など）は API で読み直して追う
     const fetchOnce = async () => {
       const res = await authFetch(url);
       if (!res.ok) return null;
@@ -230,11 +250,6 @@ export function TeacherBoardCoach({
         }
       );
     };
-    fetchOnce()
-      .then((j) => {
-        if (!stopped && j?.hint) setHint(j.hint);
-      })
-      .catch(() => {});
     subscribe();
     return () => {
       stopped = true;
@@ -243,38 +258,10 @@ export function TeacherBoardCoach({
     };
   }, [sessionId, itemId, url]);
 
-  async function makeHint() {
-    setHintBusy(true);
-    setHintError(null);
-    try {
-      const res = await authFetch(url, { method: "POST" });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || "ヒントを作れませんでした");
-      setHint(json.hint);
-    } catch (e) {
-      setHintError(e instanceof Error ? e.message : "ヒントを作れませんでした");
-    } finally {
-      setHintBusy(false);
-    }
-  }
-
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-sm font-semibold">AI コーチ</h3>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={hintBusy}
-          onClick={() => void makeHint()}
-        >
-          {hintBusy ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Lightbulb className="size-4" />
-          )}
-          ヒント
-        </Button>
+        <h3 className="mr-auto text-sm font-semibold">生徒の AI コーチ</h3>
         <Button
           size="sm"
           variant={paused ? "default" : "outline"}
@@ -291,16 +278,79 @@ export function TeacherBoardCoach({
           {paused ? "AI コーチを動かす" : "AI コーチを止める"}
         </Button>
       </div>
-      {hint && (
-        <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm dark:bg-amber-950/40">
-          <div className="text-muted-foreground mb-0.5 text-xs font-semibold">
-            先生へのヒント
-          </div>
-          <p className="leading-relaxed whitespace-pre-wrap">{hint.text}</p>
-        </div>
-      )}
-      {hintError && <p className="text-destructive text-sm">{hintError}</p>}
       <MessageList messages={messages} you="生徒" />
     </div>
   );
 }
+
+/** 先生: 授業中に AI に相談する（うまく教えるため。生徒には見えない） */
+export function TeacherConsult({ sessionId }: { sessionId: string }) {
+  const url = `/api/admin/sessions/${sessionId}/board/consult`;
+  const [messages, setMessages] = useState<BoardCoachMessage[]>([]);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+    authFetch(url)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!stopped && j) setMessages(readBoardCoach(j));
+      })
+      .catch(() => {});
+    return () => {
+      stopped = true;
+    };
+  }, [url]);
+
+  async function ask(question: string): Promise<boolean> {
+    setSending(true);
+    setError(null);
+    try {
+      const res = await authFetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "AI に相談できませんでした");
+      setMessages(readBoardCoach(json));
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "AI に相談できませんでした");
+      return false;
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <h3 className="mr-auto text-sm font-semibold">AI に相談</h3>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={sending}
+          onClick={() => void ask(HINT_QUESTION)}
+        >
+          <Lightbulb className="size-4" />
+          ヒント
+        </Button>
+      </div>
+      <MessageList messages={messages} you="先生" />
+      <AskBox
+        id={`teacher-consult-${sessionId}`}
+        draftKey={`teacher-consult-draft:${sessionId}`}
+        placeholder="AI に相談"
+        sending={sending}
+        onSend={ask}
+      />
+      {error && <p className="text-destructive text-sm">{error}</p>}
+    </div>
+  );
+}
+
+/** 「ヒント」で送る相談（ほかの相談と同じ経路を通す） */
+const HINT_QUESTION =
+  "いまの本文を見て、次に生徒に投げかけるとよい問いを2つか3つ、ねらいを添えて出してください。";

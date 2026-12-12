@@ -52,6 +52,7 @@ export const AI_FEATURES = {
   "lesson-talk-summary": { label: "話の要約", group: "lesson" },
   "board-coach": { label: "板のAI", group: "lesson" },
   "board-teacher-hint": { label: "先生へのヒント", group: "lesson" },
+  "board-teacher-consult": { label: "先生のAI相談", group: "lesson" },
   "feedback-draft": { label: "先生の返信の下書き", group: "lesson" },
   "student-report": { label: "生徒のレポート", group: "lesson" },
   "faculty-info": { label: "学部の特色", group: "system" },

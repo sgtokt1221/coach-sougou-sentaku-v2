@@ -5,7 +5,6 @@ import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
 import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 import {
   buildBoardCoachSystemPrompt,
-  buildBoardHintPrompt,
   type BoardCoachPromptInput,
 } from "@/lib/ai/prompts/board-coach";
 import {
@@ -33,8 +32,6 @@ export const boardCoachRef = (
   sessionId: string,
   itemId: string
 ) => db.doc(`sessions/${sessionId}/boardCoach/${itemId}`);
-const teacherBoardRef = (db: Firestore, sessionId: string) =>
-  db.doc(`sessions/${sessionId}/teacherOnly/board`);
 
 async function loadContext(db: Firestore, sessionId: string, itemId: string) {
   const [sessionSnap, boardSnap] = await Promise.all([
@@ -187,80 +184,6 @@ export async function askBoardCoach(
     tx.set(copyRef, { messages, updatedAt: at });
     return messages;
   });
-}
-
-export interface BoardTeacherHint {
-  text: string;
-  at: string;
-  /** ヒントを作ったときの本文の字数（古くなったかの目安） */
-  textLength: number;
-}
-
-export async function loadTeacherHint(
-  db: Firestore,
-  sessionId: string,
-  itemId: string
-): Promise<BoardTeacherHint | null> {
-  const h = (await teacherBoardRef(db, sessionId).get()).data()?.hints?.[
-    itemId
-  ];
-  return h && typeof h.text === "string"
-    ? {
-        text: h.text,
-        at: String(h.at ?? ""),
-        textLength: Number(h.textLength ?? 0),
-      }
-    : null;
-}
-
-/**
- * 先生へのヒント。先生が押したときだけ作る。teacherOnly/board に置く（生徒は読めない）。
- * 類題の解答例・弱点は先生だけの情報なので、ここでだけ使う。
- */
-export async function makeTeacherHint(
-  db: Firestore,
-  sessionId: string,
-  teacherUid: string,
-  itemId: string
-): Promise<BoardTeacherHint> {
-  const { session, item } = await loadContext(db, sessionId, itemId);
-  const [{ text }, coach] = await Promise.all([
-    loadBoardText(db, sessionId, { role: "teacher" }, itemId),
-    loadBoardCoach(db, sessionId, itemId),
-  ]);
-  const practice =
-    item.source.type === "practice"
-      ? (session.practiceQuestions ?? []).find(
-          (q) => q.id === (item.source as { questionId: string }).questionId
-        )
-      : undefined;
-  const system = buildBoardHintPrompt({
-    ...promptInput(item, text),
-    questions: coach
-      .filter((m) => m.role === "user")
-      .slice(-5)
-      .map((m) => m.content.slice(0, 200)),
-    modelAnswer: practice?.modelAnswer,
-    relatedWeakness: practice?.relatedWeakness,
-  });
-  const reply = await callClaude(
-    session.studentId
-      ? { feature: "board-teacher-hint", uid: session.studentId }
-      : { feature: "board-teacher-hint", system: true },
-    system,
-    [{ role: "user", content: "先生へのヒントを出してください。" }],
-    800
-  );
-  const hint: BoardTeacherHint = {
-    text: reply,
-    at: new Date().toISOString(),
-    textLength: text.length,
-  };
-  await teacherBoardRef(db, sessionId).set(
-    { hints: { [itemId]: hint } },
-    { merge: true }
-  );
-  return hint;
 }
 
 /**

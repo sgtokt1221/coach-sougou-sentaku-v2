@@ -1,5 +1,5 @@
 /**
- * 授業中の AI コーチ（共有の板）と、先生へのヒントのプロンプト。
+ * 授業中の AI コーチ（共有の板）と、先生の AI 相談のプロンプト。
  *
  * ふつうの小論文コーチ（essay-coach.ts）は2往復目から書き方の見本を出し、全文の参考例も書く。
  * 授業では先生が横にいるので、問い返しを中心に短く返し、見本の全文は書かない（2026-12-11 決定）。
@@ -49,36 +49,41 @@ ${kindRules}
 ${contextBlock(input)}`;
 }
 
-export interface BoardHintPromptInput extends BoardCoachPromptInput {
-  /** 生徒が AI コーチに聞いたこと（新しい順に数件） */
-  questions: string[];
-  /** 類題の解答例・関連する弱点（先生だけが見る情報） */
-  modelAnswer?: string;
-  relatedWeakness?: string;
+export interface TeacherConsultPromptInput {
+  studentName: string;
+  /** いま出している問題の種類。何も出していなければ null */
+  itemKind: "essay" | "document" | null;
+  /** 生徒のこれまで（弱点・指導のまとめ・ランク・前回・答案・書類） */
+  situation: string;
+  /** いま出している問題と本文 */
+  current: string;
 }
 
-export function buildBoardHintPrompt(input: BoardHintPromptInput) {
-  const extra = [
-    input.relatedWeakness
-      ? `# この問題で見たい弱点\n${input.relatedWeakness}`
-      : "",
-    input.modelAnswer
-      ? `# 解答例（先生用）\n${input.modelAnswer.slice(0, 2000)}`
-      : "",
-    input.questions.length
-      ? `# 生徒が AI コーチに聞いたこと\n${input.questions.map((q) => `- ${q}`).join("\n")}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-  return `あなたは授業をしている先生の補佐です。生徒の本文を読み、先生がいま生徒に投げかけるとよい問いを出してください。
+/**
+ * 先生が授業中に AI に相談する（先生向け。生徒には見えない）。
+ * うまく教えるための相談役で、生徒の状況を踏まえて「次に何をどう聞くか」を返す。
+ */
+export function buildTeacherConsultPrompt(input: TeacherConsultPromptInput) {
+  const kindRules =
+    input.itemKind === "essay"
+      ? `- いまは小論文。経験・志望・感想を書かせる方向へ導かない。設問に答えているか、立場・理由・根拠のつながりを見る。独自性は求めない。`
+      : input.itemKind === "document"
+        ? `- いまは出願書類。本人の経験・志望を具体にする問いはよい。生徒が書いていない経験・実績・数字を作らない。`
+        : "";
+  return `あなたは総合型選抜の塾で、授業をしている先生の相談役です。相手は先生です。生徒の ${input.studentName} さんに、いまの授業でうまく教えるための助言をします。
 
-# 書き方
-- 1行目: 本文のよいところを1つ（「よい: 」で始める）。
-- 続けて、先生が生徒に聞く問いを2つか3つ。1行に1つ、「・」で始め、問いのあとに「（ねらい: …）」を短く添える。
-- 全部で250字くらいまで。見出し・太字などの記号は使わない。
-- 本文に書いていないことを書いてあるように言わない。
-${input.kind === "essay" ? "- 小論文なので、経験・志望・感想を書かせる問いは出さない。" : "- 生徒が書いていない経験・実績を作らない。"}
+# 返し方
+- 先生の相談にまっすぐ答える。結論を先に書く。
+- 助言は「次に生徒に何を聞くか・どこを指すか・何をさせるか」の形で、その場で使えるものにする。問いは生徒に言うそのままの言葉で書く。
+- いまの本文を根拠にするときは、本文の語句を「」で短く引く。本文に無いことを書いてあるように言わない。
+- 下の「生徒のこれまで」を使う。課題（弱点）・効いた教え方・効かなかった教え方・前回の振り返りに沿わせ、効かなかった教え方は勧めない。
+- 生徒に代わって答案を書かない。言い回しを示すなら短い語句まで。
+- 分からないことは分からないと言う。データに無いことを作らない。
+- 全部で300字くらいまで。長い説明を求められたときだけ長くしてよい。見出し・太字の記号は使わない。並べるときは「・」で始める。
+${kindRules}
 
-${contextBlock(input)}${extra ? `\n\n${extra}` : ""}`;
+# 生徒のこれまで（塾のデータ）
+${input.situation || "（まだデータがありません）"}
+
+${input.current || "# いま生徒の画面に出している問題\n（何も出していない）"}`;
 }

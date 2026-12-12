@@ -1,5 +1,6 @@
 "use client";
 
+import { useSWRConfig } from "swr";
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -69,6 +70,7 @@ import { CoachingSummaryCard } from "@/components/admin/CoachingSummaryCard";
 import { CoachingProposalCard } from "@/components/admin/CoachingProposalCard";
 import { SessionJudgmentCard } from "@/components/admin/SessionJudgmentCard";
 import { SessionBoardPanel } from "@/components/admin/SessionBoardPanel";
+import { TeacherConsult } from "@/components/sessions/BoardCoach";
 import {
   Tabs,
   TabsList,
@@ -127,6 +129,7 @@ export default function AdminSessionDetailPage() {
   const router = useRouter();
   const { id } = useParams<{ id: string }>();
   const [session, setSession] = useState<Session | null>(null);
+  const { mutate: mutateSwr } = useSWRConfig();
   const [stageChoice, setStageChoice] = useState<{
     status: SessionStatus;
     stage: Stage;
@@ -755,7 +758,9 @@ export default function AdminSessionDetailPage() {
                   sessionId={id}
                   plan={session.prepPlan}
                   version={session.fieldVersions?.prepPlan}
-                  onGenerated={({ prepPlan, practiceQuestions, updatedAt }) =>
+                  onGenerated={({ prepPlan, practiceQuestions, updatedAt }) => {
+                    // 台本と一緒に作った類題を、同じ画面の「生徒の画面」にも出す
+                    void mutateSwr(`/api/admin/sessions/${id}/board`);
                     setSession((prev) =>
                       prev
                         ? {
@@ -773,8 +778,8 @@ export default function AdminSessionDetailPage() {
                             },
                           }
                         : prev
-                    )
-                  }
+                    );
+                  }}
                 />
                 {session.studentId && (
                   <SessionWeaknessPanel studentId={session.studentId} />
@@ -841,6 +846,12 @@ export default function AdminSessionDetailPage() {
               </LazyKeepTabsContent>
             </div>
             <aside className="min-w-0 space-y-6">
+              {/* 先生の AI 相談。答案の欄の横に置き、下へ送っても見えるように貼り付ける */}
+              {stage === "class" && session.studentId && (
+                <Card className="gap-0 p-3 xl:sticky xl:top-[13rem] xl:z-10">
+                  <TeacherConsult sessionId={id} />
+                </Card>
+              )}
               {studentLoading ? (
                 <Card>
                   <CardHeader>

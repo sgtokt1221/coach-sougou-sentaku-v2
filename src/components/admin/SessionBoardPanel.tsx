@@ -330,7 +330,10 @@ export function SessionBoardPanel({
                         variant={isShown ? "secondary" : "default"}
                         disabled={busy !== null || isShown}
                         onClick={() =>
-                          void send(q.id, { action: "show", questionId: q.id })
+                          void send(q.id, {
+                            action: "show",
+                            questionId: q.id,
+                          })
                         }
                       >
                         {busy === q.id && (
