@@ -808,6 +808,7 @@ export default function AdminSessionDetailPage() {
                     sessionId={id}
                     studentId={session.studentId}
                     active={stage === "class"}
+                    essays={student?.essays ?? []}
                   />
                 )}
                 {memoCard}

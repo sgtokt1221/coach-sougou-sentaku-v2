@@ -12,6 +12,7 @@ import {
   createDocumentFromRewrite,
   loadBoardTexts,
 } from "@/lib/sessions/board-text-store";
+import { pickDocumentScoreFields } from "@/lib/documents/score-axes";
 import {
   CUSTOM_DOCUMENT_TYPE,
   documentTypeLabel,
@@ -102,6 +103,14 @@ export async function GET(request: NextRequest, { params }: Params) {
         typeof d.universityName === "string" ? d.universityName : "",
       facultyName: typeof d.facultyName === "string" ? d.facultyName : "",
       wordCount: typeof d.wordCount === "number" ? d.wordCount : 0,
+      type: typeof d.type === "string" ? d.type : "",
+      // 添削結果は本体の feedback、無ければ最後の版（生徒詳細の一覧と同じ順）
+      aiScore: pickDocumentScoreFields(
+        (d.feedback ??
+          (Array.isArray(d.versions) ? d.versions.at(-1)?.feedback : null)) as
+          | Parameters<typeof pickDocumentScoreFields>[0]
+          | null
+      ),
     }));
   return NextResponse.json({ board, questions, texts, documents, targets });
 }

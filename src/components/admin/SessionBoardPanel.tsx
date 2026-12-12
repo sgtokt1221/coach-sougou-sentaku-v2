@@ -15,6 +15,13 @@ import {
   type PreviewTarget,
 } from "@/components/admin/SubmissionPreviewDialog";
 import { authFetch } from "@/lib/api/client";
+import { SegmentControl } from "@/components/shared/SegmentControl";
+import { SkillRankBadge } from "@/components/skill-check/SkillRankBadge";
+import { DocumentTotalScoreInline } from "@/components/documents/DocumentTotalScore";
+import { InterviewsSection } from "@/components/admin/InterviewsSection";
+import { scoreToSkillRank } from "@/lib/history-rank";
+import type { DocumentScoreFields } from "@/lib/documents/score-axes";
+import type { EssayListItem } from "@/lib/types/admin";
 import { useAuthSWR } from "@/lib/api/swr";
 import {
   activeBoardItem,
@@ -48,6 +55,8 @@ interface BoardDocument {
   universityName: string;
   facultyName: string;
   wordCount: number;
+  type: string;
+  aiScore?: DocumentScoreFields;
 }
 
 const PAST_ANSWERS_POLL_MS = 5000;
@@ -92,11 +101,17 @@ export function SessionBoardPanel({
   sessionId,
   studentId,
   active,
+  essays,
 }: {
   sessionId: string;
   studentId: string;
   active: boolean;
+  /** 添削履歴（生徒詳細で読んだもの） */
+  essays: EssayListItem[];
 }) {
+  const [listTab, setListTab] = useState<"documents" | "essays" | "interviews">(
+    "documents"
+  );
   // 下げた小論文があれば読み直す（下げる直前に生徒が打った分は、下げたあとに届く）
   const { data, error, isLoading, mutate } = useAuthSWR<BoardResponse>(
     `/api/admin/sessions/${sessionId}/board`,
@@ -328,10 +343,75 @@ export function SessionBoardPanel({
                 })}
               </ul>
             )}
-            {
+            <SegmentControl
+              value={listTab}
+              onChange={(v) => setListTab(v as typeof listTab)}
+              options={[
+                { id: "documents", label: "出願書類" },
+                { id: "essays", label: "添削" },
+                { id: "interviews", label: "面接" },
+              ]}
+              fullWidth
+              size="sm"
+            />
+            {listTab === "essays" &&
+              (essays.length === 0 ? (
+                <p className="text-muted-foreground py-4 text-center text-sm">
+                  添削履歴なし
+                </p>
+              ) : (
+                <ul className="divide-y">
+                  {essays.map((e) => {
+                    const max = e.scoreMaximum ?? 50;
+                    return (
+                      <li
+                        key={e.id}
+                        className="flex flex-wrap items-center gap-2 py-2.5"
+                      >
+                        <span className="line-clamp-2 min-w-0 flex-1 text-sm">
+                          {e.topic ||
+                            `${e.targetUniversity} ${e.targetFaculty}`}
+                          <span className="text-muted-foreground ml-2 text-xs">
+                            {new Date(e.submittedAt).toLocaleDateString(
+                              "ja-JP"
+                            )}
+                          </span>
+                        </span>
+                        {e.scores && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="text-sm font-semibold tabular-nums">
+                              {e.scores.total}
+                              <span className="text-muted-foreground text-xs">
+                                /{max}
+                              </span>
+                            </span>
+                            <SkillRankBadge
+                              rank={scoreToSkillRank(e.scores.total, max)}
+                              size="sm"
+                              animate={false}
+                            />
+                          </span>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setPreview({ kind: "essay", id: e.id })
+                          }
+                        >
+                          確認
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ))}
+            {listTab === "interviews" && (
+              <InterviewsSection studentId={studentId} embedded />
+            )}
+            {listTab === "documents" && (
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <h3 className="flex-1 text-sm font-semibold">出願書類</h3>
+                <div className="flex items-center justify-end">
                   <Button
                     size="sm"
                     variant="outline"
@@ -362,6 +442,12 @@ export function SessionBoardPanel({
                             ・{d.wordCount}字
                           </span>
                         </span>
+                        {d.aiScore && (
+                          <DocumentTotalScoreInline
+                            scores={d.aiScore}
+                            documentType={d.type}
+                          />
+                        )}
                         <Button
                           size="sm"
                           variant="outline"
@@ -400,7 +486,7 @@ export function SessionBoardPanel({
                   })}
                 </ul>
               </div>
-            }
+            )}
             {pastAnswers.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-sm font-semibold">書いた答案</h3>

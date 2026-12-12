@@ -9,7 +9,6 @@ import {
   GraduationCap,
   TrendingUp,
   BarChart3,
-  FileText,
   Award,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,38 +20,17 @@ import { ScoresTrendChart } from "@/components/charts/lazy";
 import { CategoryAverageRadar } from "@/components/charts/lazy";
 import { WeaknessTopChart } from "@/components/admin/WeaknessTopChart";
 import { StudentSkillRadar } from "@/components/charts/lazy";
-import { InterviewsSection } from "@/components/admin/InterviewsSection";
-import { DocumentsSection } from "@/components/admin/DocumentsSection";
 import { ActivitiesSection } from "@/components/admin/ActivitiesSection";
 import { SessionsHistorySection } from "@/components/admin/SessionsHistorySection";
 import { ExamResultsSection } from "@/components/admin/ExamResultsSection";
 import { AiConversationsSection } from "@/components/admin/AiConversationsSection";
 import { HomeworkStatusSection } from "@/components/admin/HomeworkStatusSection";
 import { CoachMemo } from "@/components/admin/CoachMemo";
-import {
-  SubmissionPreviewDialog,
-  type PreviewTarget,
-} from "@/components/admin/SubmissionPreviewDialog";
-import { SkillRankBadge } from "@/components/skill-check/SkillRankBadge";
-import { scoreToSkillRank } from "@/lib/history-rank";
 import { getDisplayGrade } from "@/lib/utils/grade";
 import type { StudentDetail } from "@/lib/types/admin";
 import { computeAxisAverages } from "@/lib/admin/axis-averages";
 
-type DossierTab =
-  | "overview"
-  | "performance"
-  | "activity"
-  | "homework"
-  | "memos";
-
-/** 満点に対する割合で色分けする（口頭試問型は60点満点） */
-function scoreColor(total: number, max = 50): string {
-  const pct = max > 0 ? (total / max) * 100 : 0;
-  if (pct >= 80) return "text-emerald-600 dark:text-emerald-400";
-  if (pct >= 60) return "text-amber-600 dark:text-amber-400";
-  return "text-rose-600 dark:text-rose-400";
-}
+type DossierTab = "overview" | "activity" | "homework" | "memos";
 
 /**
  * セッション詳細内で生徒詳細ページ相当の情報にアクセスできる常時展開タブパネル。
@@ -67,12 +45,9 @@ export function SessionStudentDossier({
   detail: StudentDetail;
 }) {
   const [activeTab, setActiveTab] = useState<DossierTab>("overview");
-  // 添削履歴の答案を、授業の画面を離れずに開く
-  const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const { essayAxisAvg, interviewAxisAvg } = computeAxisAverages(detail);
 
-  const { profile, weaknesses, essays, essayScoreTrend, interviewScoreTrend } =
-    detail;
+  const { profile, weaknesses, essayScoreTrend, interviewScoreTrend } = detail;
 
   const essayChartData = (essayScoreTrend ?? []).map((p) => ({
     ...p,
@@ -108,8 +83,7 @@ export function SessionStudentDossier({
             onChange={(v) => setActiveTab(v as DossierTab)}
             options={[
               { id: "overview", label: "概要" },
-              { id: "performance", label: "添削・面接", accent: "violet" },
-              { id: "activity", label: "活動・書類", accent: "amber" },
+              { id: "activity", label: "活動", accent: "amber" },
               { id: "homework", label: "宿題", accent: "rose" },
               { id: "memos", label: "メモ", accent: "emerald" },
             ]}
@@ -194,23 +168,6 @@ export function SessionStudentDossier({
 
               <Separator />
 
-              {/* 弱点 */}
-              <div>
-                <p className="mb-2 text-sm font-medium">弱点</p>
-                {weaknesses.length === 0 ? (
-                  <p className="text-muted-foreground py-4 text-center text-sm">
-                    弱点データなし
-                  </p>
-                ) : (
-                  <WeaknessTopChart weaknesses={weaknesses} />
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* 添削・面接 */}
-          {activeTab === "performance" && (
-            <div className="space-y-6">
               <div>
                 <p className="mb-2 flex items-center gap-2 text-sm font-medium">
                   <BarChart3 className="size-4" />
@@ -232,84 +189,23 @@ export function SessionStudentDossier({
 
               <Separator />
 
-              {/* 添削履歴 */}
+              {/* 弱点 */}
               <div>
-                <p className="mb-3 flex items-center gap-2 text-sm font-medium">
-                  <FileText className="size-4" />
-                  添削履歴
-                </p>
-                {essays.length === 0 ? (
+                <p className="mb-2 text-sm font-medium">弱点</p>
+                {weaknesses.length === 0 ? (
                   <p className="text-muted-foreground py-4 text-center text-sm">
-                    添削履歴なし
+                    弱点データなし
                   </p>
                 ) : (
-                  <div className="space-y-2">
-                    {essays.map((essay) => (
-                      <button
-                        type="button"
-                        key={essay.id}
-                        onClick={() =>
-                          setPreview({ kind: "essay", id: essay.id })
-                        }
-                        className="hover:bg-muted/50 flex w-full cursor-pointer items-center justify-between rounded-lg border p-3 text-left"
-                      >
-                        <div>
-                          <p className="text-sm font-medium">
-                            {essay.targetUniversity} {essay.targetFaculty}
-                          </p>
-                          {essay.topic && (
-                            <p className="text-muted-foreground text-xs">
-                              {essay.topic}
-                            </p>
-                          )}
-                          <p className="text-muted-foreground text-xs">
-                            {new Date(essay.submittedAt).toLocaleDateString(
-                              "ja-JP"
-                            )}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {essay.scores ? (
-                            <>
-                              <SkillRankBadge
-                                rank={scoreToSkillRank(
-                                  essay.scores.total,
-                                  essay.scoreMaximum ?? 50
-                                )}
-                                size="sm"
-                                animate={false}
-                              />
-                              <Badge
-                                variant="outline"
-                                className={`text-sm font-bold ${scoreColor(essay.scores.total, essay.scoreMaximum ?? 50)}`}
-                              >
-                                {essay.scores.total}/{essay.scoreMaximum ?? 50}
-                              </Badge>
-                            </>
-                          ) : (
-                            <Badge variant="secondary" className="text-xs">
-                              {essay.status === "uploaded"
-                                ? "OCR待ち"
-                                : essay.status}
-                            </Badge>
-                          )}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+                  <WeaknessTopChart weaknesses={weaknesses} />
                 )}
               </div>
-
-              <Separator />
-
-              <InterviewsSection studentId={studentId} />
             </div>
           )}
 
           {/* 活動・書類 */}
           {activeTab === "activity" && (
             <div className="space-y-6">
-              <DocumentsSection studentId={studentId} />
               <ActivitiesSection studentId={studentId} />
               <SessionsHistorySection studentId={studentId} />
               <ExamResultsSection studentId={studentId} />
@@ -330,11 +226,6 @@ export function SessionStudentDossier({
           )}
         </div>
       </CardContent>
-      <SubmissionPreviewDialog
-        studentId={studentId}
-        target={preview}
-        onClose={() => setPreview(null)}
-      />
     </Card>
   );
 }

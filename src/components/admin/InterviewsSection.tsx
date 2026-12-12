@@ -78,7 +78,6 @@ interface InterviewDetail {
   duration: number;
 }
 
-
 function modeBadge(mode: InterviewMode, documentGrill?: boolean) {
   const colors: Record<InterviewMode, string> = {
     individual: "bg-sky-50 text-sky-700 border-sky-300",
@@ -113,9 +112,12 @@ function interviewScoreColor(total: number, max = 40): string {
 export function InterviewsSection({
   studentId,
   autoOpenInterviewId,
+  embedded = false,
 }: {
   studentId: string;
   autoOpenInterviewId?: string;
+  /** 見出しのカードを付けず、一覧を開いたまま出す（授業の画面のタブの中） */
+  embedded?: boolean;
 }) {
   const {
     data: interviews,
@@ -177,122 +179,114 @@ export function InterviewsSection({
     }
   }
 
-  return (
-    <>
-      <Card>
-        <CardHeader
-          className="cursor-pointer select-none"
-          onClick={() => setOpen((v) => !v)}
-        >
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Mic className="size-4" />
-              面接履歴
-              {!isLoading && (
-                <Badge variant="secondary" className="ml-1 text-xs">
-                  {items.length}
+  const body = isLoading ? (
+    <div className="space-y-3">
+      <Skeleton className="h-16 w-full" />
+      <Skeleton className="h-12 w-full" />
+    </div>
+  ) : error ? (
+    <ApiErrorBanner error={error} title="面接履歴の取得に失敗しました" />
+  ) : items.length === 0 ? (
+    <div className="text-muted-foreground py-8 text-center text-sm">
+      面接履歴データなし
+    </div>
+  ) : (
+    <div className="space-y-6">
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-4">
+        <div className="rounded-lg border p-3 text-center">
+          <p className="text-2xl font-bold">{totalCount}</p>
+          <p className="text-muted-foreground text-xs">面接回数</p>
+        </div>
+        <div className="rounded-lg border p-3 text-center">
+          <p className={`text-2xl font-bold ${interviewScoreColor(avgScore)}`}>
+            {avgScore}
+          </p>
+          <p className="text-muted-foreground text-xs">平均スコア /40</p>
+        </div>
+      </div>
+
+      {/* Interview List */}
+      <div className="space-y-2">
+        <p className="text-sm font-medium">面接一覧</p>
+        {items.map((interview) => (
+          <div
+            key={interview.id}
+            className="hover:bg-accent flex cursor-pointer items-center justify-between rounded-lg border p-3 transition-colors"
+            onClick={() => openDetail(interview.id)}
+          >
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium">
+                  {interview.targetUniversity} {interview.targetFaculty}
+                </span>
+                {modeBadge(interview.mode, interview.documentGrill)}
+              </div>
+              <div className="text-muted-foreground flex items-center gap-3 text-xs">
+                <span>
+                  {new Date(interview.createdAt).toLocaleDateString("ja-JP")}
+                </span>
+                <span>{formatDuration(interview.duration)}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {interview.scores ? (
+                <>
+                  <SkillRankBadge
+                    rank={scoreToSkillRank(
+                      interview.scores.total,
+                      interviewTotalMax(interview.scores)
+                    )}
+                    size="sm"
+                    animate={false}
+                  />
+                  <span
+                    className={`text-lg font-bold ${interviewScoreColor(interview.scores.total, interviewTotalMax(interview.scores))}`}
+                  >
+                    {interview.scores.total}
+                  </span>
+                </>
+              ) : (
+                <Badge variant="secondary" className="text-xs">
+                  進行中
                 </Badge>
               )}
-            </CardTitle>
-            <ChevronDown
-              className={`text-muted-foreground size-4 transition-transform ${open ? "rotate-180" : ""}`}
-            />
+              <ChevronRight className="text-muted-foreground size-4" />
+            </div>
           </div>
-        </CardHeader>
-        {open && (
-          <CardContent>
-            {isLoading ? (
-              <div className="space-y-3">
-                <Skeleton className="h-16 w-full" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-            ) : error ? (
-              <ApiErrorBanner
-                error={error}
-                title="面接履歴の取得に失敗しました"
-              />
-            ) : items.length === 0 ? (
-              <div className="text-muted-foreground py-8 text-center text-sm">
-                面接履歴データなし
-              </div>
-            ) : (
-              <div className="space-y-6">
-                {/* Stats */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="rounded-lg border p-3 text-center">
-                    <p className="text-2xl font-bold">{totalCount}</p>
-                    <p className="text-muted-foreground text-xs">面接回数</p>
-                  </div>
-                  <div className="rounded-lg border p-3 text-center">
-                    <p
-                      className={`text-2xl font-bold ${interviewScoreColor(avgScore)}`}
-                    >
-                      {avgScore}
-                    </p>
-                    <p className="text-muted-foreground text-xs">
-                      平均スコア /40
-                    </p>
-                  </div>
-                </div>
+        ))}
+      </div>
+    </div>
+  );
 
-                {/* Interview List */}
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">面接一覧</p>
-                  {items.map((interview) => (
-                    <div
-                      key={interview.id}
-                      className="hover:bg-accent flex cursor-pointer items-center justify-between rounded-lg border p-3 transition-colors"
-                      onClick={() => openDetail(interview.id)}
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium">
-                            {interview.targetUniversity}{" "}
-                            {interview.targetFaculty}
-                          </span>
-                          {modeBadge(interview.mode, interview.documentGrill)}
-                        </div>
-                        <div className="text-muted-foreground flex items-center gap-3 text-xs">
-                          <span>
-                            {new Date(interview.createdAt).toLocaleDateString(
-                              "ja-JP"
-                            )}
-                          </span>
-                          <span>{formatDuration(interview.duration)}</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {interview.scores ? (
-                          <>
-                            <SkillRankBadge
-                              rank={scoreToSkillRank(
-                                interview.scores.total,
-                                interviewTotalMax(interview.scores)
-                              )}
-                              size="sm"
-                              animate={false}
-                            />
-                            <span
-                              className={`text-lg font-bold ${interviewScoreColor(interview.scores.total, interviewTotalMax(interview.scores))}`}
-                            >
-                              {interview.scores.total}
-                            </span>
-                          </>
-                        ) : (
-                          <Badge variant="secondary" className="text-xs">
-                            進行中
-                          </Badge>
-                        )}
-                        <ChevronRight className="text-muted-foreground size-4" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </CardContent>
-        )}
-      </Card>
+  return (
+    <>
+      {embedded ? (
+        body
+      ) : (
+        <Card>
+          <CardHeader
+            className="cursor-pointer select-none"
+            onClick={() => setOpen((v) => !v)}
+          >
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Mic className="size-4" />
+                面接履歴
+                {!isLoading && (
+                  <Badge variant="secondary" className="ml-1 text-xs">
+                    {items.length}
+                  </Badge>
+                )}
+              </CardTitle>
+              <ChevronDown
+                className={`text-muted-foreground size-4 transition-transform ${open ? "rotate-180" : ""}`}
+              />
+            </div>
+          </CardHeader>
+          {open && <CardContent>{body}</CardContent>}
+        </Card>
+      )}
 
       {/* Interview Detail Dialog */}
       <Dialog
