@@ -182,3 +182,90 @@ export async function DELETE(request: NextRequest) {
 
   return NextResponse.json({ adminUid, removed: true });
 }
+
+/**
+ * PATCH: 自塾の管理者の名前・メールアドレスを変える。
+ * 自分の分は本人が、他の管理者の分は代表(owner)と superadmin だけが変えられる
+ * （メールを書き換えて再設定メールを受け取れば、その人の口座を乗っ取れるため）。
+ */
+export async function PATCH(request: NextRequest) {
+  const auth = await requireRole(request, ["admin", "superadmin"]);
+  if (auth instanceof NextResponse) return auth;
+  if (!adminAuth || !adminDb) {
+    return NextResponse.json({ error: "サーバー設定エラー" }, { status: 500 });
+  }
+  const { uid, role } = auth;
+
+  const body = (await request.json().catch(() => null)) as {
+    adminUid?: string;
+    displayName?: string;
+    email?: string;
+  } | null;
+  const adminUid = body?.adminUid?.trim();
+  const displayName = body?.displayName?.trim();
+  const email = body?.email?.trim();
+  if (!adminUid)
+    return NextResponse.json({ error: "adminUid は必須です" }, { status: 400 });
+  if (displayName === undefined && email === undefined) {
+    return NextResponse.json(
+      { error: "変える項目がありません" },
+      { status: 400 }
+    );
+  }
+  if (
+    displayName !== undefined &&
+    (displayName.length === 0 || displayName.length > 50)
+  ) {
+    return NextResponse.json(
+      { error: "名前は1〜50文字にしてください" },
+      { status: 400 }
+    );
+  }
+  if (email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return NextResponse.json(
+      { error: "メールアドレスの形が正しくありません" },
+      { status: 400 }
+    );
+  }
+
+  if (adminUid !== uid) {
+    const { orgId } = await getRequesterOrg(uid);
+    if (!orgId)
+      return NextResponse.json({ error: "組織がありません" }, { status: 400 });
+    const target = (await adminDb.doc(`users/${adminUid}`).get()).data();
+    if (!target || target.role !== "admin" || target.organizationId !== orgId) {
+      return NextResponse.json(
+        { error: "自塾の管理者ではありません" },
+        { status: 403 }
+      );
+    }
+    const org =
+      (await adminDb.doc(`organizations/${orgId}`).get()).data() ?? {};
+    if (role !== "superadmin" && org.ownerAdminUid !== uid) {
+      return NextResponse.json(
+        { error: "他の管理者の名前とメールは代表だけが変えられます" },
+        { status: 403 }
+      );
+    }
+  }
+
+  try {
+    await adminAuth.updateUser(adminUid, {
+      ...(displayName !== undefined ? { displayName } : {}),
+      ...(email !== undefined ? { email } : {}),
+    });
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    const message =
+      code === "auth/email-already-exists"
+        ? "このメールアドレスは別のアカウントで使われています"
+        : "変更できませんでした";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+  await adminDb.doc(`users/${adminUid}`).update({
+    ...(displayName !== undefined ? { displayName } : {}),
+    ...(email !== undefined ? { email } : {}),
+    updatedAt: new Date(),
+  });
+  return NextResponse.json({ adminUid, displayName, email });
+}
