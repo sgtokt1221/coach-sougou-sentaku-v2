@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, MonitorUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SharedBoardTextEditor } from "@/components/sessions/SharedBoardTextEditor";
 import { TeacherBoardCoach } from "@/components/sessions/BoardCoach";
@@ -19,6 +20,10 @@ import { SegmentControl } from "@/components/shared/SegmentControl";
 import { SkillRankBadge } from "@/components/skill-check/SkillRankBadge";
 import { DocumentTotalScoreInline } from "@/components/documents/DocumentTotalScore";
 import { InterviewsSection } from "@/components/admin/InterviewsSection";
+import {
+  DocumentsSection,
+  getDeadlineBadge,
+} from "@/components/admin/DocumentsSection";
 import { scoreToSkillRank } from "@/lib/history-rank";
 import type { DocumentScoreFields } from "@/lib/documents/score-axes";
 import type { EssayListItem } from "@/lib/types/admin";
@@ -57,6 +62,8 @@ interface BoardDocument {
   wordCount: number;
   type: string;
   aiScore?: DocumentScoreFields;
+  deadline?: string;
+  submissionPlanned?: boolean;
 }
 
 const PAST_ANSWERS_POLL_MS = 5000;
@@ -130,6 +137,8 @@ export function SessionBoardPanel({
   const [applied, setApplied] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [creating, setCreating] = useState(false);
+  // 書類の「確認」は生徒詳細と同じ窓（承認・差し戻し・AI添削・版の履歴）で開く
+  const openDocumentRef = useRef<((docId: string) => void) | null>(null);
 
   // 「振り返り」から戻ってきたときに読み直す（タブは取り外さないため）
   useEffect(() => {
@@ -445,6 +454,19 @@ export function SessionBoardPanel({
                             ・{d.wordCount}字
                           </span>
                         </span>
+                        {d.submissionPlanned && (
+                          <Badge className="text-[10px]">提出予定</Badge>
+                        )}
+                        {d.deadline && (
+                          <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
+                            {new Date(d.deadline).toLocaleDateString("ja-JP", {
+                              month: "numeric",
+                              day: "numeric",
+                            })}
+                            まで
+                            {getDeadlineBadge(d.deadline)}
+                          </span>
+                        )}
                         {d.aiScore && (
                           <DocumentTotalScoreInline
                             scores={d.aiScore}
@@ -454,9 +476,7 @@ export function SessionBoardPanel({
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() =>
-                            setPreview({ kind: "document", id: d.id })
-                          }
+                          onClick={() => openDocumentRef.current?.(d.id)}
                         >
                           確認
                         </Button>
@@ -514,6 +534,7 @@ export function SessionBoardPanel({
           </>
         )}
       </CardContent>
+      <DocumentsSection studentId={studentId} openRef={openDocumentRef} />
       <NewBoardDocumentDialog
         open={creating}
         sessionId={sessionId}

@@ -104,6 +104,8 @@ export async function GET(request: NextRequest, { params }: Params) {
       facultyName: typeof d.facultyName === "string" ? d.facultyName : "",
       wordCount: typeof d.wordCount === "number" ? d.wordCount : 0,
       type: typeof d.type === "string" ? d.type : "",
+      deadline: typeof d.deadline === "string" ? d.deadline : undefined,
+      submissionPlanned: d.submissionPlanned === true,
       // 添削結果は本体の feedback、無ければ最後の版（生徒詳細の一覧と同じ順）
       aiScore: pickDocumentScoreFields(
         (d.feedback ??

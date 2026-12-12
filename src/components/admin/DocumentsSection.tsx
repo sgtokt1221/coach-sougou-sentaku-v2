@@ -5,7 +5,7 @@ import {
   pickDocumentScoreFields,
   type DocumentScoreFields,
 } from "@/lib/documents/score-axes";
-import { useState } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -202,7 +202,7 @@ function statusConfig2(status: DocumentStatus): {
     : { label: documentStatusLabel2(status), variant: "secondary" };
 }
 
-function getDeadlineBadge(deadline?: string) {
+export function getDeadlineBadge(deadline?: string) {
   if (!deadline) {
     return (
       <Badge variant="secondary" className="text-[10px]">
@@ -237,7 +237,17 @@ function getDeadlineBadge(deadline?: string) {
   return null;
 }
 
-export function DocumentsSection({ studentId }: { studentId: string }) {
+export function DocumentsSection({
+  studentId,
+  openRef,
+}: {
+  studentId: string;
+  /**
+   * 渡すと一覧を出さず、詳細の窓だけを置く（授業の画面の「確認」から開く）。
+   * 開く関数をここへ入れる
+   */
+  openRef?: MutableRefObject<((docId: string) => void) | null>;
+}) {
   // 範囲コメントの削除可否判定に使う
   const { user, userProfile } = useAuth();
   const mutateUnviewed = useUnviewedSubmissionsMutate();
@@ -258,7 +268,8 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
   >(null);
   /** 予約にすると、コメントと承認/差し戻しの両方がその時刻に反映される */
   const [reviewScheduling, setReviewScheduling] = useState(false);
-  const [reviewScheduleAt, setReviewScheduleAt] = useState(defaultScheduleValue);
+  const [reviewScheduleAt, setReviewScheduleAt] =
+    useState(defaultScheduleValue);
   const refreshScheduled = useRefreshScheduledFeedback();
   const [aiCheckBusy, setAiCheckBusy] = useState(false);
   const [aiReviewBusy, setAiReviewBusy] = useState(false);
@@ -352,7 +363,7 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
   });
 
   async function submitReview(
-    state: "approved" | "revision_requested" | "cleared",
+    state: "approved" | "revision_requested" | "cleared"
   ) {
     if (!detailDoc) return;
     if (state === "revision_requested" && !reviewMsg.trim()) {
@@ -362,7 +373,7 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
     if (
       state === "cleared" &&
       !window.confirm(
-        "この書類のレビュー状態を取り消して未レビューに戻します。取り消したことは履歴に残ります。",
+        "この書類のレビュー状態を取り消して未レビューに戻します。取り消したことは履歴に残ります。"
       )
     ) {
       return;
@@ -405,7 +416,7 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
         setReviewScheduling(false);
         setReviewOpen(false);
         toast.success(
-          `${state === "approved" ? "承認" : "差し戻し"}を${formatScheduledAt(scheduledAt)}に予約しました`,
+          `${state === "approved" ? "承認" : "差し戻し"}を${formatScheduledAt(scheduledAt)}に予約しました`
         );
         return;
       }
@@ -442,11 +453,13 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
           ? "承認しました"
           : state === "cleared"
             ? "レビュー状態を取り消しました"
-            : "差し戻しました",
+            : "差し戻しました"
       );
     } catch (e) {
       toast.error(
-        reviewScheduling && e instanceof Error ? e.message : "処理に失敗しました",
+        reviewScheduling && e instanceof Error
+          ? e.message
+          : "処理に失敗しました"
       );
     } finally {
       setReviewBusy(null);
@@ -474,171 +487,186 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
     }
   }
 
+  // 外から開けるようにする（授業の画面）。描画のたびに最新の関数を入れ直す
+  useEffect(() => {
+    if (openRef) openRef.current = (docId) => void openDetail(docId);
+  });
+
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <FileText className="size-4" />
-            出願書類
-            <TabUnviewedBadge count={unviewedCount} />
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {error ? (
-            <div className="p-4">
-              <ApiErrorBanner
-                error={error}
-                title="出願書類の取得に失敗しました"
-              />
-            </div>
-          ) : isLoading ? (
-            <div className="space-y-3 p-6">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full" />
-              ))}
-            </div>
-          ) : documents.length === 0 ? (
-            <div className="text-muted-foreground flex flex-col items-center gap-2 py-8 text-sm">
-              <FileText className="size-8" />
-              <p>まだ出願書類がありません</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-muted/50 border-b">
-                    <th className="px-4 py-3 text-left font-medium">書類名</th>
-                    <th className="hidden px-4 py-3 text-left font-medium sm:table-cell">
-                      対象大学
-                    </th>
-                    <th className="px-4 py-3 text-center font-medium">
-                      文字数
-                    </th>
-                    <th className="hidden px-4 py-3 text-center font-medium md:table-cell">
-                      AIスコア
-                    </th>
-                    <th className="hidden px-4 py-3 text-center font-medium md:table-cell">
-                      期限
-                    </th>
-                    <th className="hidden px-4 py-3 text-center font-medium lg:table-cell">
-                      最終更新
-                    </th>
-                    <th className="px-4 py-3 text-center font-medium">
-                      ステータス
-                    </th>
-                    <th className="w-16 px-4 py-3 text-center font-medium">
-                      詳細
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {documents.map((doc) => {
-                    const statusCfg = statusConfig2(doc.status);
-                    const deadlineBadge = getDeadlineBadge(doc.deadline);
+      {!openRef && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FileText className="size-4" />
+              出願書類
+              <TabUnviewedBadge count={unviewedCount} />
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            {error ? (
+              <div className="p-4">
+                <ApiErrorBanner
+                  error={error}
+                  title="出願書類の取得に失敗しました"
+                />
+              </div>
+            ) : isLoading ? (
+              <div className="space-y-3 p-6">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Skeleton key={i} className="h-10 w-full" />
+                ))}
+              </div>
+            ) : documents.length === 0 ? (
+              <div className="text-muted-foreground flex flex-col items-center gap-2 py-8 text-sm">
+                <FileText className="size-8" />
+                <p>まだ出願書類がありません</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-muted/50 border-b">
+                      <th className="px-4 py-3 text-left font-medium">
+                        書類名
+                      </th>
+                      <th className="hidden px-4 py-3 text-left font-medium sm:table-cell">
+                        対象大学
+                      </th>
+                      <th className="px-4 py-3 text-center font-medium">
+                        文字数
+                      </th>
+                      <th className="hidden px-4 py-3 text-center font-medium md:table-cell">
+                        AIスコア
+                      </th>
+                      <th className="hidden px-4 py-3 text-center font-medium md:table-cell">
+                        期限
+                      </th>
+                      <th className="hidden px-4 py-3 text-center font-medium lg:table-cell">
+                        最終更新
+                      </th>
+                      <th className="px-4 py-3 text-center font-medium">
+                        ステータス
+                      </th>
+                      <th className="w-16 px-4 py-3 text-center font-medium">
+                        詳細
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {documents.map((doc) => {
+                      const statusCfg = statusConfig2(doc.status);
+                      const deadlineBadge = getDeadlineBadge(doc.deadline);
 
-                    return (
-                      <tr key={doc.id} className="border-b">
-                        <td className="px-4 py-3">
-                          <p className="font-medium">{doc.title || documentTypeLabel(doc)}</p>
-                          {doc.title && doc.title !== documentTypeLabel(doc) && (
-                            <p className="text-muted-foreground text-xs">
-                              {documentTypeLabel(doc)}
+                      return (
+                        <tr key={doc.id} className="border-b">
+                          <td className="px-4 py-3">
+                            <p className="font-medium">
+                              {doc.title || documentTypeLabel(doc)}
                             </p>
-                          )}
-                        </td>
-                        <td className="hidden px-4 py-3 sm:table-cell">
-                          <p className="text-xs">{doc.universityName}</p>
-                          <p className="text-muted-foreground text-xs">
-                            {doc.facultyName}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3 text-center text-xs">
-                          {doc.targetWordCount
-                            ? `${doc.wordCount}/${doc.targetWordCount}字`
-                            : `${doc.wordCount}字`}
-                        </td>
-                        <td className="hidden px-4 py-3 text-center md:table-cell">
-                          {doc.aiScore ? (
-                            <DocumentTotalScoreInline
-                              scores={doc.aiScore}
-                              documentType={doc.type}
-                            />
-                          ) : (
-                            <span className="text-muted-foreground text-xs">
-                              未添削
-                            </span>
-                          )}
-                          {doc.aiLikeness && (
-                            <span
-                              className={
-                                "mt-0.5 block text-[10px] " +
-                                (doc.aiLikeness.level === "high"
-                                  ? "text-rose-500"
-                                  : doc.aiLikeness.level === "medium"
-                                    ? "text-amber-500"
-                                    : "text-emerald-500")
-                              }
-                            >
-                              要具体化:{doc.aiLikeness.score}（
-                              {AI_LIKENESS_LEVEL_LABELS[doc.aiLikeness.level]}）
-                              {doc.aiLikeness.checkedWordCount !==
-                                doc.wordCount && (
-                                <span className="text-muted-foreground">
-                                  （要再チェック）
-                                </span>
+                            {doc.title &&
+                              doc.title !== documentTypeLabel(doc) && (
+                                <p className="text-muted-foreground text-xs">
+                                  {documentTypeLabel(doc)}
+                                </p>
                               )}
-                            </span>
-                          )}
-                        </td>
-                        <td className="hidden px-4 py-3 text-center md:table-cell">
-                          <div className="flex flex-col items-center gap-1">
-                            <span className="text-muted-foreground text-xs">
-                              {doc.deadline
-                                ? new Date(doc.deadline).toLocaleDateString(
-                                    "ja-JP"
-                                  )
-                                : "-"}
-                            </span>
-                            {deadlineBadge}
-                          </div>
-                        </td>
-                        <td className="text-muted-foreground hidden px-4 py-3 text-center text-xs lg:table-cell">
-                          {new Date(doc.updatedAt).toLocaleDateString("ja-JP")}
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <div className="flex flex-col items-center gap-1">
-                            <Badge
-                              variant={statusCfg.variant}
-                              className="text-[10px]"
-                            >
-                              {statusCfg.label}
-                            </Badge>
-                            {doc.submissionPlanned && (
-                              <Badge className="text-[10px]">提出予定</Badge>
+                          </td>
+                          <td className="hidden px-4 py-3 sm:table-cell">
+                            <p className="text-xs">{doc.universityName}</p>
+                            <p className="text-muted-foreground text-xs">
+                              {doc.facultyName}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-center text-xs">
+                            {doc.targetWordCount
+                              ? `${doc.wordCount}/${doc.targetWordCount}字`
+                              : `${doc.wordCount}字`}
+                          </td>
+                          <td className="hidden px-4 py-3 text-center md:table-cell">
+                            {doc.aiScore ? (
+                              <DocumentTotalScoreInline
+                                scores={doc.aiScore}
+                                documentType={doc.type}
+                              />
+                            ) : (
+                              <span className="text-muted-foreground text-xs">
+                                未添削
+                              </span>
                             )}
-                            <DocumentReviewBadge state={doc.review?.state} />
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openDetail(doc.id)}
-                          >
-                            <Eye className="mr-1 size-3" />
-                            詳細
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                            {doc.aiLikeness && (
+                              <span
+                                className={
+                                  "mt-0.5 block text-[10px] " +
+                                  (doc.aiLikeness.level === "high"
+                                    ? "text-rose-500"
+                                    : doc.aiLikeness.level === "medium"
+                                      ? "text-amber-500"
+                                      : "text-emerald-500")
+                                }
+                              >
+                                要具体化:{doc.aiLikeness.score}（
+                                {AI_LIKENESS_LEVEL_LABELS[doc.aiLikeness.level]}
+                                ）
+                                {doc.aiLikeness.checkedWordCount !==
+                                  doc.wordCount && (
+                                  <span className="text-muted-foreground">
+                                    （要再チェック）
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                          </td>
+                          <td className="hidden px-4 py-3 text-center md:table-cell">
+                            <div className="flex flex-col items-center gap-1">
+                              <span className="text-muted-foreground text-xs">
+                                {doc.deadline
+                                  ? new Date(doc.deadline).toLocaleDateString(
+                                      "ja-JP"
+                                    )
+                                  : "-"}
+                              </span>
+                              {deadlineBadge}
+                            </div>
+                          </td>
+                          <td className="text-muted-foreground hidden px-4 py-3 text-center text-xs lg:table-cell">
+                            {new Date(doc.updatedAt).toLocaleDateString(
+                              "ja-JP"
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <div className="flex flex-col items-center gap-1">
+                              <Badge
+                                variant={statusCfg.variant}
+                                className="text-[10px]"
+                              >
+                                {statusCfg.label}
+                              </Badge>
+                              {doc.submissionPlanned && (
+                                <Badge className="text-[10px]">提出予定</Badge>
+                              )}
+                              <DocumentReviewBadge state={doc.review?.state} />
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openDetail(doc.id)}
+                            >
+                              <Eye className="mr-1 size-3" />
+                              詳細
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Document Detail Dialog */}
       <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
@@ -676,7 +704,7 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
               <div className="space-y-2 lg:col-span-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-sm font-semibold">生徒の答案（本文）</h3>
-                  <span className="text-xs text-muted-foreground tabular-nums">
+                  <span className="text-muted-foreground text-xs tabular-nums">
                     {detailDoc.wordCount}
                     {detailDoc.targetWordCount
                       ? ` / ${detailDoc.targetWordCount}`
@@ -780,7 +808,7 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
                         バージョン履歴（{detailDoc.versions.length}）
                       </h3>
                       <ChevronDown
-                        className={`size-4 text-muted-foreground transition-transform ${showVersions ? "rotate-180" : ""}`}
+                        className={`text-muted-foreground size-4 transition-transform ${showVersions ? "rotate-180" : ""}`}
                       />
                     </button>
                     {showVersions && (
@@ -791,7 +819,7 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
                             <div key={v.id} className="rounded border text-xs">
                               <button
                                 type="button"
-                                className="flex w-full items-center justify-between gap-2 p-2 text-left hover:bg-muted/40"
+                                className="hover:bg-muted/40 flex w-full items-center justify-between gap-2 p-2 text-left"
                                 onClick={() =>
                                   setOpenVersionId(open ? null : v.id)
                                 }
@@ -808,7 +836,7 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
                                       最新
                                     </Badge>
                                   )}
-                                  <span className="ml-2 text-muted-foreground">
+                                  <span className="text-muted-foreground ml-2">
                                     {v.wordCount} 文字
                                   </span>
                                   {v.aiScore && (
@@ -831,7 +859,7 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
                                       {v.feedbackSummary}
                                     </p>
                                   )}
-                                  <div className="max-h-60 overflow-y-auto rounded bg-muted/40 p-2 leading-relaxed whitespace-pre-wrap">
+                                  <div className="bg-muted/40 max-h-60 overflow-y-auto rounded p-2 leading-relaxed whitespace-pre-wrap">
                                     {v.content || "（本文なし）"}
                                   </div>
                                 </div>
@@ -876,7 +904,7 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
                       documentType={detailDoc.type}
                     />
                   ) : (
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-muted-foreground text-sm">
                       まだAI添削が実行されていません。上のボタンから実行できます。
                     </p>
                   )}
@@ -884,13 +912,17 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
 
                 {/* 講評と改善点。生徒が見ているものと同じものを出す。
                     面談で「AIは何を指摘したか」を突き合わせるために要る */}
-                {(detailDoc.priorityImprovement || detailDoc.overallFeedback) && (
+                {(detailDoc.priorityImprovement ||
+                  detailDoc.overallFeedback) && (
                   <div className="space-y-2">
                     <h3 className="text-sm font-semibold">
-                      {detailDoc.priorityImprovement ? "今回の課題" : "総合評価"}
+                      {detailDoc.priorityImprovement
+                        ? "今回の課題"
+                        : "総合評価"}
                     </h3>
-                    <p className="text-sm leading-relaxed text-muted-foreground">
-                      {detailDoc.priorityImprovement ?? detailDoc.overallFeedback}
+                    <p className="text-muted-foreground text-sm leading-relaxed">
+                      {detailDoc.priorityImprovement ??
+                        detailDoc.overallFeedback}
                     </p>
                   </div>
                 )}
@@ -899,40 +931,43 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
                     どの本文への添削か分からない旧データだけ、ここに並べる */}
                 {!(detailDoc.feedback && detailDoc.feedbackContent) && (
                   <>
-                {((detailDoc.improvementDetails?.length ?? 0) > 0 ||
-                  (detailDoc.improvements?.length ?? 0) > 0) && (
-                  <div className="space-y-2">
-                    <h3 className="text-sm font-semibold">改善点</h3>
-                    <DocumentImprovements
-                      improvements={detailDoc.improvements ?? []}
-                      details={detailDoc.improvementDetails}
-                    />
-                  </div>
-                )}
+                    {((detailDoc.improvementDetails?.length ?? 0) > 0 ||
+                      (detailDoc.improvements?.length ?? 0) > 0) && (
+                      <div className="space-y-2">
+                        <h3 className="text-sm font-semibold">改善点</h3>
+                        <DocumentImprovements
+                          improvements={detailDoc.improvements ?? []}
+                          details={detailDoc.improvementDetails}
+                        />
+                      </div>
+                    )}
 
-                {detailDoc.apSpecificNotes && (
-                  <div className="space-y-2">
-                    <h3 className="text-sm font-semibold">APに関する注意</h3>
-                    <p className="text-sm leading-relaxed text-muted-foreground">
-                      {detailDoc.apSpecificNotes}
-                    </p>
-                  </div>
-                )}
+                    {detailDoc.apSpecificNotes && (
+                      <div className="space-y-2">
+                        <h3 className="text-sm font-semibold">
+                          APに関する注意
+                        </h3>
+                        <p className="text-muted-foreground text-sm leading-relaxed">
+                          {detailDoc.apSpecificNotes}
+                        </p>
+                      </div>
+                    )}
 
-                {/* 日本語の直し（赤ペン）。生徒側と同じ部品で、同じ見え方にする。
+                    {/* 日本語の直し（赤ペン）。生徒側と同じ部品で、同じ見え方にする。
                     本文に下線を引き、押すと直しが出る */}
-                {detailDoc.languageCorrections &&
-                  detailDoc.languageCorrections.length > 0 && (
-                    <div className="space-y-2">
-                      <h3 className="text-sm font-semibold">
-                        赤ペン添削（{detailDoc.languageCorrections.length}件）
-                      </h3>
-                      <RedPenText
-                        text={detailDoc.content}
-                        corrections={detailDoc.languageCorrections}
-                      />
-                    </div>
-                  )}
+                    {detailDoc.languageCorrections &&
+                      detailDoc.languageCorrections.length > 0 && (
+                        <div className="space-y-2">
+                          <h3 className="text-sm font-semibold">
+                            赤ペン添削（{detailDoc.languageCorrections.length}
+                            件）
+                          </h3>
+                          <RedPenText
+                            text={detailDoc.content}
+                            corrections={detailDoc.languageCorrections}
+                          />
+                        </div>
+                      )}
                   </>
                 )}
 
@@ -948,12 +983,12 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
                       <h3 className="flex items-center gap-1.5 text-sm font-semibold">
                         <Target className="size-4" />
                         アドミッション・ポリシー
-                        <span className="text-xs font-normal text-muted-foreground">
+                        <span className="text-muted-foreground text-xs font-normal">
                           {detailDoc.universityName} {detailDoc.facultyName}
                         </span>
                       </h3>
                       <ChevronDown
-                        className={`size-4 text-muted-foreground transition-transform ${showAp ? "rotate-180" : ""}`}
+                        className={`text-muted-foreground size-4 transition-transform ${showAp ? "rotate-180" : ""}`}
                       />
                     </button>
                     {showAp && (
@@ -1066,7 +1101,6 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
 
                 <Separator />
 
-
                 {/* この書類を書いていたときのAIコーチとのやり取り。
                     本文だけ見ても生徒がどこで迷ったか分からないため添える。
                     スレッドが docId を持つので推定は不要（答案と違う点）。 */}
@@ -1077,7 +1111,10 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
                     id: t.id,
                     title: t.sectionTitle,
                     meta: `${formatCoachDate(t.updatedAt)}・${t.messages.length}件のやり取り`,
-                    badge: { label: "この書類の会話", tone: "certain" as const },
+                    badge: {
+                      label: "この書類の会話",
+                      tone: "certain" as const,
+                    },
                     messages: t.messages,
                   }))}
                 />
@@ -1117,120 +1154,119 @@ export function DocumentsSection({ studentId }: { studentId: string }) {
           <DialogBody className="space-y-3">
             {detailDoc && (
               <>
-
-                  <Textarea
-                    value={reviewMsg}
-                    onChange={(e) => setReviewMsg(e.target.value)}
-                    placeholder="コメント（差し戻しは必須・承認は任意）。生徒のチャットに届きます。"
-                    className="min-h-[10rem] resize-y text-sm"
-                  />
-                  {reviewScheduling && (
-                    <div className="bg-muted/50 flex items-center gap-2 rounded-md border px-2 py-1.5">
-                      <Clock className="text-muted-foreground size-4 shrink-0" />
-                      <ScheduleTimeInput
-                        value={reviewScheduleAt}
-                        onChange={setReviewScheduleAt}
-                      />
-                    </div>
-                  )}
-                  <div className="flex flex-wrap gap-2">
+                <Textarea
+                  value={reviewMsg}
+                  onChange={(e) => setReviewMsg(e.target.value)}
+                  placeholder="コメント（差し戻しは必須・承認は任意）。生徒のチャットに届きます。"
+                  className="min-h-[10rem] resize-y text-sm"
+                />
+                {reviewScheduling && (
+                  <div className="bg-muted/50 flex items-center gap-2 rounded-md border px-2 py-1.5">
+                    <Clock className="text-muted-foreground size-4 shrink-0" />
+                    <ScheduleTimeInput
+                      value={reviewScheduleAt}
+                      onChange={setReviewScheduleAt}
+                    />
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    className="gap-1"
+                    disabled={reviewBusy !== null}
+                    onClick={() => submitReview("approved")}
+                  >
+                    {reviewBusy === "approved" ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="size-3.5" />
+                    )}
+                    {reviewScheduling ? "承認を予約" : "承認"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1 text-rose-600 dark:text-rose-400"
+                    disabled={reviewBusy !== null}
+                    onClick={() => submitReview("revision_requested")}
+                  >
+                    {reviewBusy === "revision_requested" ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <RotateCcw className="size-3.5" />
+                    )}
+                    {reviewScheduling ? "差し戻しを予約" : "差し戻し"}
+                  </Button>
+                  {detailDoc.review?.state && !reviewScheduling && (
                     <Button
                       size="sm"
+                      variant="ghost"
                       className="gap-1"
                       disabled={reviewBusy !== null}
-                      onClick={() => submitReview("approved")}
+                      onClick={() => submitReview("cleared")}
                     >
-                      {reviewBusy === "approved" ? (
+                      {reviewBusy === "cleared" ? (
                         <Loader2 className="size-3.5 animate-spin" />
                       ) : (
-                        <CheckCircle2 className="size-3.5" />
+                        <Undo2 className="size-3.5" />
                       )}
-                      {reviewScheduling ? "承認を予約" : "承認"}
+                      取り消し
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-1 text-rose-600 dark:text-rose-400"
-                      disabled={reviewBusy !== null}
-                      onClick={() => submitReview("revision_requested")}
-                    >
-                      {reviewBusy === "revision_requested" ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <RotateCcw className="size-3.5" />
-                      )}
-                      {reviewScheduling ? "差し戻しを予約" : "差し戻し"}
-                    </Button>
-                    {detailDoc.review?.state && !reviewScheduling && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="gap-1"
-                        disabled={reviewBusy !== null}
-                        onClick={() => submitReview("cleared")}
-                      >
-                        {reviewBusy === "cleared" ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <Undo2 className="size-3.5" />
-                        )}
-                        取り消し
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant={reviewScheduling ? "secondary" : "ghost"}
-                      className="ml-auto gap-1"
-                      aria-pressed={reviewScheduling}
-                      disabled={reviewBusy !== null}
-                      onClick={() => setReviewScheduling((v) => !v)}
-                    >
-                      <Clock className="size-3.5" />
-                      予約
-                    </Button>
-                  </div>
-
-                  <ScheduledFeedbackList
-                    studentId={studentId}
-                    targetId={detailDoc.id}
-                  />
-
-                  {/* 操作履歴。review は最新状態しか持たないので、
-                      いつ誰がどのコメントで承認/差し戻したかはここでしか追えない */}
-                  {(detailDoc.reviewHistory?.length ?? 0) > 0 && (
-                    <div className="space-y-1 rounded border p-2">
-                      <p className="text-muted-foreground text-xs font-medium">
-                        レビュー履歴
-                      </p>
-                      {[...(detailDoc.reviewHistory ?? [])]
-                        .reverse()
-                        .map((h, i) => (
-                          <div key={`${h.at}-${i}`} className="text-xs">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-medium">
-                                {REVIEW_ACTION_LABELS[h.action] ?? h.action}
-                              </span>
-                              <span className="text-muted-foreground">
-                                {h.byName}
-                              </span>
-                              <span className="text-muted-foreground">
-                                {new Date(h.at).toLocaleString("ja-JP", {
-                                  month: "numeric",
-                                  day: "numeric",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </span>
-                            </div>
-                            {h.comment && (
-                              <p className="text-muted-foreground mt-0.5 whitespace-pre-wrap">
-                                {h.comment}
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                    </div>
                   )}
+                  <Button
+                    size="sm"
+                    variant={reviewScheduling ? "secondary" : "ghost"}
+                    className="ml-auto gap-1"
+                    aria-pressed={reviewScheduling}
+                    disabled={reviewBusy !== null}
+                    onClick={() => setReviewScheduling((v) => !v)}
+                  >
+                    <Clock className="size-3.5" />
+                    予約
+                  </Button>
+                </div>
+
+                <ScheduledFeedbackList
+                  studentId={studentId}
+                  targetId={detailDoc.id}
+                />
+
+                {/* 操作履歴。review は最新状態しか持たないので、
+                      いつ誰がどのコメントで承認/差し戻したかはここでしか追えない */}
+                {(detailDoc.reviewHistory?.length ?? 0) > 0 && (
+                  <div className="space-y-1 rounded border p-2">
+                    <p className="text-muted-foreground text-xs font-medium">
+                      レビュー履歴
+                    </p>
+                    {[...(detailDoc.reviewHistory ?? [])]
+                      .reverse()
+                      .map((h, i) => (
+                        <div key={`${h.at}-${i}`} className="text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium">
+                              {REVIEW_ACTION_LABELS[h.action] ?? h.action}
+                            </span>
+                            <span className="text-muted-foreground">
+                              {h.byName}
+                            </span>
+                            <span className="text-muted-foreground">
+                              {new Date(h.at).toLocaleString("ja-JP", {
+                                month: "numeric",
+                                day: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          </div>
+                          {h.comment && (
+                            <p className="text-muted-foreground mt-0.5 whitespace-pre-wrap">
+                              {h.comment}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                )}
               </>
             )}
           </DialogBody>
