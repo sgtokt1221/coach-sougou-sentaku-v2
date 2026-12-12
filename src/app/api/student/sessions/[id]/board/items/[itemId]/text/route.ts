@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
-import { boardTextGet, boardTextPost } from "@/lib/sessions/board-text-route";
+import {
+  boardCursorPut,
+  boardTextGet,
+  boardTextPost,
+} from "@/lib/sessions/board-text-route";
 
 type Params = { params: Promise<{ id: string; itemId: string }> };
 
@@ -33,4 +37,12 @@ export async function POST(request: NextRequest, { params }: Params) {
   if ("error" in s) return s.error;
   const { id, itemId } = await params;
   return boardTextPost(request, s.db, id, s.writer, itemId);
+}
+
+/** PUT — 自分のカーソルの位置。body: { pos, before } */
+export async function PUT(request: NextRequest, { params }: Params) {
+  const s = await setup(request);
+  if ("error" in s) return s.error;
+  const { id, itemId } = await params;
+  return boardCursorPut(request, s.db, id, s.writer, itemId);
 }

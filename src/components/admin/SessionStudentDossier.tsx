@@ -29,6 +29,10 @@ import { ExamResultsSection } from "@/components/admin/ExamResultsSection";
 import { AiConversationsSection } from "@/components/admin/AiConversationsSection";
 import { HomeworkStatusSection } from "@/components/admin/HomeworkStatusSection";
 import { CoachMemo } from "@/components/admin/CoachMemo";
+import {
+  SubmissionPreviewDialog,
+  type PreviewTarget,
+} from "@/components/admin/SubmissionPreviewDialog";
 import { SkillRankBadge } from "@/components/skill-check/SkillRankBadge";
 import { scoreToSkillRank } from "@/lib/history-rank";
 import { getDisplayGrade } from "@/lib/utils/grade";
@@ -63,6 +67,8 @@ export function SessionStudentDossier({
   detail: StudentDetail;
 }) {
   const [activeTab, setActiveTab] = useState<DossierTab>("overview");
+  // 添削履歴の答案を、授業の画面を離れずに開く
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const { essayAxisAvg, interviewAxisAvg } = computeAxisAverages(detail);
 
   const { profile, weaknesses, essays, essayScoreTrend, interviewScoreTrend } =
@@ -239,9 +245,13 @@ export function SessionStudentDossier({
                 ) : (
                   <div className="space-y-2">
                     {essays.map((essay) => (
-                      <div
+                      <button
+                        type="button"
                         key={essay.id}
-                        className="flex items-center justify-between rounded-lg border p-3"
+                        onClick={() =>
+                          setPreview({ kind: "essay", id: essay.id })
+                        }
+                        className="hover:bg-muted/50 flex w-full cursor-pointer items-center justify-between rounded-lg border p-3 text-left"
                       >
                         <div>
                           <p className="text-sm font-medium">
@@ -284,7 +294,7 @@ export function SessionStudentDossier({
                             </Badge>
                           )}
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -320,6 +330,11 @@ export function SessionStudentDossier({
           )}
         </div>
       </CardContent>
+      <SubmissionPreviewDialog
+        studentId={studentId}
+        target={preview}
+        onClose={() => setPreview(null)}
+      />
     </Card>
   );
 }

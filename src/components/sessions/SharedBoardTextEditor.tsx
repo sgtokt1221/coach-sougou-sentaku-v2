@@ -16,6 +16,11 @@ import {
 } from "@/components/sessions/BoardComments";
 import { Button } from "@/components/ui/button";
 import { DraftSaveIndicator } from "@/components/shared/DraftSaveIndicator";
+import {
+  BoardRemoteCaret,
+  readRemoteCursor,
+  type RemoteCursor,
+} from "@/components/sessions/BoardRemoteCaret";
 import type { AutosaveStatus } from "@/hooks/useAutosave";
 import { authFetch } from "@/lib/api/client";
 import { db } from "@/lib/firebase/config";
@@ -39,6 +44,8 @@ const POLL_MS = 3000;
 const RETRY_MS = 3000;
 /** 相手の直しが届いてから「書いています」を出しておく長さ */
 const OTHER_ACTIVE_MS = 4000;
+/** カーソルの位置を送る間隔（動かしている間） */
+const CURSOR_MS = 700;
 
 const OTHER_LABEL: Record<BoardTextEditor, string> = {
   student: "先生が書いています",
@@ -77,6 +84,7 @@ export function SharedBoardTextEditor({
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [otherActive, setOtherActive] = useState(false);
   const [mergedBoth, setMergedBoth] = useState(false);
+  const [otherCursor, setOtherCursor] = useState<RemoteCursor | null>(null);
 
   const syncRef = useRef<BoardTextSync | null>(null);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -92,6 +100,8 @@ export function SharedBoardTextEditor({
   const running = useRef(false);
   const scheduleRef = useRef<() => void>(() => {});
   const lastSeenRev = useRef(0);
+  const cursorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCursor = useRef("");
 
   // 相手の直しで文が変わったら、カーソルとスクロールを中身に合わせて戻す
   useLayoutEffect(() => {
@@ -208,6 +218,31 @@ export function SharedBoardTextEditor({
     [role]
   );
 
+  // 自分のカーソルの位置を相手に見せる（同じ位置は送り直さない）
+  const sendCursor = useCallback(
+    (pos: number, before: string) => {
+      const key = `${pos}|${before}`;
+      if (key === lastCursor.current) return;
+      lastCursor.current = key;
+      void authFetch(url, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pos, before }),
+      }).catch(() => {});
+    },
+    [url]
+  );
+  const reportCursor = useCallback(() => {
+    if (cursorTimer.current) return;
+    cursorTimer.current = setTimeout(() => {
+      cursorTimer.current = null;
+      const el = areaRef.current;
+      if (!el || document.activeElement !== el) return;
+      const pos = el.selectionEnd;
+      sendCursor(pos, el.value.slice(Math.max(0, pos - 16), pos));
+    }, CURSOR_MS);
+  }, [sendCursor]);
+
   const fetchText = useCallback(async (): Promise<BoardText | null> => {
     try {
       const res = await authFetch(url);
@@ -271,7 +306,10 @@ export function SharedBoardTextEditor({
         doc(db, "sessions", sessionId, "boardTexts", item.id),
         (snap) => {
           attempt = 0;
-          if (snap.exists()) receive(readBoardText(snap.data()));
+          if (snap.exists()) {
+            receive(readBoardText(snap.data()));
+            setOtherCursor(readRemoteCursor(snap.data(), role));
+          }
         },
         (err) => {
           if (stopped) return;
@@ -293,7 +331,7 @@ export function SharedBoardTextEditor({
       if (timer) clearTimeout(timer);
       unsub?.();
     };
-  }, [loaded, sessionId, item.id, url, receive]);
+  }, [loaded, sessionId, item.id, url, receive, role]);
 
   // 画面を離れる・タブが隠れる・問題が切り替わるときに送る（変換中でも送る）
   useEffect(() => {
@@ -313,7 +351,7 @@ export function SharedBoardTextEditor({
 
   useEffect(
     () => () => {
-      for (const t of [debounceTimer, retryTimer, otherTimer]) {
+      for (const t of [debounceTimer, retryTimer, otherTimer, cursorTimer]) {
         if (t.current) clearTimeout(t.current);
       }
     },
@@ -367,27 +405,42 @@ export function SharedBoardTextEditor({
         text={text}
         areaRef={areaRef}
       />
-      <textarea
-        ref={areaRef}
-        id={inputId}
-        value={text}
-        maxLength={BOARD_TEXT_MAX}
-        onChange={(e) => {
-          setText(e.target.value);
-          syncRef.current?.setLocal(e.target.value);
-          setMergedBoth(false);
-          schedule();
-        }}
-        onCompositionStart={() => syncRef.current?.setComposing(true)}
-        onCompositionEnd={(e) => {
-          // 確定の文を先に渡してから、溜めていた相手の直しを当てる
-          syncRef.current?.setLocal(e.currentTarget.value);
-          syncRef.current?.setComposing(false);
-          schedule();
-        }}
-        rows={12}
-        className="bg-background w-full resize-y rounded-lg border-2 border-teal-700 px-4 py-3 text-base leading-loose focus:outline-none"
-      />
+      <div className="relative">
+        <textarea
+          ref={areaRef}
+          id={inputId}
+          value={text}
+          maxLength={BOARD_TEXT_MAX}
+          onChange={(e) => {
+            setText(e.target.value);
+            syncRef.current?.setLocal(e.target.value);
+            setMergedBoth(false);
+            schedule();
+            reportCursor();
+          }}
+          onSelect={reportCursor}
+          onBlur={() => {
+            if (cursorTimer.current) clearTimeout(cursorTimer.current);
+            cursorTimer.current = null;
+            sendCursor(-1, "");
+          }}
+          onCompositionStart={() => syncRef.current?.setComposing(true)}
+          onCompositionEnd={(e) => {
+            // 確定の文を先に渡してから、溜めていた相手の直しを当てる
+            syncRef.current?.setLocal(e.currentTarget.value);
+            syncRef.current?.setComposing(false);
+            schedule();
+          }}
+          rows={12}
+          className="bg-background w-full resize-y rounded-lg border-2 border-teal-700 px-4 py-3 text-base leading-loose focus:outline-none"
+        />
+        <BoardRemoteCaret
+          areaRef={areaRef}
+          text={text}
+          cursor={otherCursor}
+          label={role === "student" ? "先生" : "生徒"}
+        />
+      </div>
       {role === "teacher" && (
         <BoardCommentComposer
           itemId={item.id}

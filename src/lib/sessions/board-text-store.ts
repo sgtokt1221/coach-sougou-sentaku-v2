@@ -86,6 +86,30 @@ async function resolveItem(
   return assertWritable(session, boardSnap.data(), writer, itemId);
 }
 
+/** 答案の欄のカーソルの位置。before は位置の直前の数文字（相手の画面で位置を合わせ直す目印） */
+export interface BoardCursor {
+  pos: number;
+  before: string;
+}
+
+/**
+ * 書いている人のカーソルの位置を、答案の写しの文書に置く（相手の画面が購読して描く）。
+ * pos が -1 なら欄から離れた。版（rev）は変えないので、答案の同期には効かない。
+ */
+export async function saveBoardCursor(
+  db: Firestore,
+  sessionId: string,
+  writer: BoardWriter,
+  itemId: string,
+  cursor: BoardCursor
+): Promise<void> {
+  await resolveItem(db, sessionId, writer, itemId);
+  await boardTextRef(db, sessionId, itemId).set(
+    { cursors: { [writer.role]: { ...cursor, at: new Date().toISOString() } } },
+    { merge: true }
+  );
+}
+
 export async function loadBoardText(
   db: Firestore,
   sessionId: string,
@@ -222,7 +246,8 @@ function saveDraftText(
       },
       { merge: true }
     );
-    tx.set(textRef, next);
+    // カーソルの位置（cursors）は残す
+    tx.set(textRef, next, { merge: true });
     return { ok: true, text: next };
   });
 }
@@ -256,7 +281,9 @@ export async function createDocumentFromRewrite(
   if (!text.trim()) throw new BoardError("書き直した文が空です", 400);
 
   const madeId =
-    typeof draft?.createdDocumentId === "string" ? draft.createdDocumentId : null;
+    typeof draft?.createdDocumentId === "string"
+      ? draft.createdDocumentId
+      : null;
   if (madeId) {
     const made = await db.doc(`documents/${madeId}`).get();
     if (made.exists && made.data()?.userId === studentId) {
@@ -279,7 +306,9 @@ export async function createDocumentFromRewrite(
     }
   }
 
-  const orig = (await db.doc(`documents/${item.source.documentId}`).get()).data();
+  const orig = (
+    await db.doc(`documents/${item.source.documentId}`).get()
+  ).data();
   if (!orig || orig.userId !== studentId) {
     throw new BoardError("元の書類が見つかりません", 404);
   }

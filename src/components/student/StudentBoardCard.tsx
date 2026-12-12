@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type MutableRefObject } from "react";
 import { StudentBoardCoach } from "@/components/sessions/BoardCoach";
 import { SharedBoardTextEditor } from "@/components/sessions/SharedBoardTextEditor";
 import { useSessionBoard } from "@/lib/hooks/useSessionBoard";
@@ -21,12 +21,18 @@ export function StudentBoardCard({ sessionId }: { sessionId: string }) {
 export function StudentBoardView({
   sessionId,
   board,
+  flushRef: outerFlushRef,
+  hideCoach = false,
 }: {
   sessionId: string;
   board: ReturnType<typeof useSessionBoard>;
+  /** AI コーチを別の場所に出すとき、答案の書きかけを送り切る口を共有する */
+  flushRef?: MutableRefObject<(() => Promise<void>) | null>;
+  hideCoach?: boolean;
 }) {
   const item = activeBoardItem(board);
-  const flushRef = useRef<(() => Promise<void>) | null>(null);
+  const ownFlushRef = useRef<(() => Promise<void>) | null>(null);
+  const flushRef = outerFlushRef ?? ownFlushRef;
   if (!item) return null;
   return (
     <section className="space-y-4 rounded-xl bg-slate-100 px-5 py-4 dark:bg-slate-800">
@@ -50,7 +56,7 @@ export function StudentBoardView({
           flushRef={flushRef}
         />
       )}
-      {isWritableItem(item) && (
+      {isWritableItem(item) && !hideCoach && (
         <StudentBoardCoach
           key={`coach-${item.id}`}
           sessionId={sessionId}

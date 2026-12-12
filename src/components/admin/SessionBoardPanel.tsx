@@ -6,16 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SharedBoardTextEditor } from "@/components/sessions/SharedBoardTextEditor";
 import { TeacherBoardCoach } from "@/components/sessions/BoardCoach";
+import {
+  SubmissionPreviewDialog,
+  type PreviewTarget,
+} from "@/components/admin/SubmissionPreviewDialog";
 import { authFetch } from "@/lib/api/client";
 import { useAuthSWR } from "@/lib/api/swr";
 import {
   activeBoardItem,
   boardCharLimit,
   boardItemLabel,
-  DOCUMENT_MODE_LABELS,
   isCoachPaused,
   isWritableItem,
-  type DocumentBoardMode,
   type BoardItem,
   type BoardText,
   type SessionBoardState,
@@ -83,9 +85,11 @@ const USAGE_LABELS: Record<BoardQuestion["usage"], string> = {
 /** 授業中、類題を生徒の画面に出す・下げる */
 export function SessionBoardPanel({
   sessionId,
+  studentId,
   active,
 }: {
   sessionId: string;
+  studentId: string;
   active: boolean;
 }) {
   // 下げた小論文があれば読み直す（下げる直前に生徒が打った分は、下げたあとに届く）
@@ -104,6 +108,7 @@ export function SessionBoardPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [applied, setApplied] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
 
   // 「準備」で類題を直してから戻ってきたときに読み直す（タブは取り外さないため）
   useEffect(() => {
@@ -159,10 +164,15 @@ export function SessionBoardPanel({
           variant="outline"
           disabled={busy !== null}
           onClick={() =>
-            void send(`apply-${i.id}`, { action: "saveRewriteAsNew", itemId: i.id })
+            void send(`apply-${i.id}`, {
+              action: "saveRewriteAsNew",
+              itemId: i.id,
+            })
           }
         >
-          {busy === `apply-${i.id}` && <Loader2 className="size-4 animate-spin" />}
+          {busy === `apply-${i.id}` && (
+            <Loader2 className="size-4 animate-spin" />
+          )}
           新しい書類として保存
         </Button>
       </span>
@@ -291,7 +301,7 @@ export function SessionBoardPanel({
                 <h3 className="text-sm font-semibold">出願書類</h3>
                 <ul className="divide-y">
                   {documents.map((d) => {
-                    const shownMode: DocumentBoardMode | null =
+                    const shownMode =
                       shown?.source.type === "document" &&
                       shown.source.documentId === d.id
                         ? shown.source.mode
@@ -310,12 +320,21 @@ export function SessionBoardPanel({
                             ・{d.wordCount}字
                           </span>
                         </span>
-                        {(["edit", "rewrite"] as const).map((mode) => {
-                          const key = `${d.id}-${mode}`;
-                          const isShown = shownMode === mode;
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setPreview({ kind: "document", id: d.id })
+                          }
+                        >
+                          確認
+                        </Button>
+                        {(() => {
+                          // 書類は「一緒に直す」だけ（白紙から書き直すのはやめた）
+                          const key = `${d.id}-edit`;
+                          const isShown = shownMode === "edit";
                           return (
                             <Button
-                              key={mode}
                               size="sm"
                               variant={isShown ? "secondary" : "outline"}
                               disabled={busy !== null || isShown}
@@ -323,17 +342,17 @@ export function SessionBoardPanel({
                                 void send(key, {
                                   action: "showDocument",
                                   documentId: d.id,
-                                  mode,
+                                  mode: "edit",
                                 })
                               }
                             >
                               {busy === key && (
                                 <Loader2 className="size-4 animate-spin" />
                               )}
-                              {isShown ? "表示中" : DOCUMENT_MODE_LABELS[mode]}
+                              {isShown ? "表示中" : "一緒に直す"}
                             </Button>
                           );
-                        })}
+                        })()}
                       </li>
                     );
                   })}
@@ -364,6 +383,11 @@ export function SessionBoardPanel({
           </>
         )}
       </CardContent>
+      <SubmissionPreviewDialog
+        studentId={studentId}
+        target={preview}
+        onClose={() => setPreview(null)}
+      />
     </Card>
   );
 }

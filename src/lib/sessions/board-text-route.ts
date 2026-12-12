@@ -3,6 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { BoardError } from "@/lib/sessions/board-store";
 import {
   loadBoardText,
+  saveBoardCursor,
   saveBoardText,
   type BoardWriter,
 } from "@/lib/sessions/board-text-store";
@@ -73,6 +74,37 @@ export async function boardTextPost(
       );
     }
     return NextResponse.json(result.text);
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** body: { pos, before }。答案の欄のカーソルの位置を相手に見せる（pos -1 で消す） */
+export async function boardCursorPut(
+  request: NextRequest,
+  db: Firestore,
+  sessionId: string,
+  writer: BoardWriter,
+  itemId: string
+) {
+  const body = (await request.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  if (
+    typeof body?.pos !== "number" ||
+    !Number.isInteger(body.pos) ||
+    body.pos < -1 ||
+    typeof body.before !== "string"
+  ) {
+    return NextResponse.json({ error: "入力が不正です" }, { status: 400 });
+  }
+  try {
+    await saveBoardCursor(db, sessionId, writer, itemId, {
+      pos: body.pos,
+      before: body.before.slice(-16),
+    });
+    return NextResponse.json({ ok: true });
   } catch (err) {
     return fail(err);
   }

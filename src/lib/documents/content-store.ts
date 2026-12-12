@@ -157,7 +157,9 @@ export async function writeDocumentContent(
           rev: currentRev + 1,
           updatedAt: now,
           editor: input.board?.editor ?? "student",
-        }
+        },
+        // カーソルの位置（cursors）は残す
+        { merge: true }
       );
     }
     return { ok: true, rev: currentRev + 1, updates } as const;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +37,17 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { StudentRecordingController } from "@/components/student/StudentRecordingController";
 import { StudentBoardView } from "@/components/student/StudentBoardCard";
 import { useSessionBoard } from "@/lib/hooks/useSessionBoard";
-import { activeBoardItem } from "@/lib/sessions/board";
+import {
+  activeBoardItem,
+  isCoachPaused,
+  isWritableItem,
+} from "@/lib/sessions/board";
+import { StudentBoardCoach } from "@/components/sessions/BoardCoach";
+import {
+  FirstLessonSections,
+  StudentLessonSide,
+  useLessonSide,
+} from "@/components/student/StudentLessonSide";
 import { StudentSessionReport } from "@/components/student/StudentSessionReport";
 import {
   StudentLessonHeader,
@@ -329,6 +339,14 @@ export default function StudentSessionDetailPage() {
       ? id
       : null
   );
+  const side = useLessonSide(
+    !!isCoach &&
+      !!session &&
+      !session.isResearch &&
+      session.type !== "group_review"
+  );
+  // 答案の欄と左の AI コーチで、聞く前に書きかけを送り切る口を共有する
+  const boardFlushRef = useRef<(() => Promise<void>) | null>(null);
 
   if (!isCoach) {
     return (
@@ -509,7 +527,7 @@ export default function StudentSessionDetailPage() {
           (() => {
             // 出すものが無い欄は枠ごと出さない（空の白い枠だけが残って、読み込み中に見える）
             const prev = prep?.previousLesson ?? null;
-            const showBoard = !!activeBoardItem(board);
+            const item = activeBoardItem(board);
             const showTodos = (prev?.todos.length ?? 0) > 0;
             const showWritten =
               !!prep &&
@@ -517,33 +535,49 @@ export default function StudentSessionDetailPage() {
                 prep.artifacts.documents.length +
                 prep.artifacts.interviews.length >
                 0;
-            const showMain =
-              !!session.lessonGoal || showBoard || showTodos || showWritten;
             const showPrevCard = !!prev && (!!prev.overview || !!prev.verdict);
-            if (!showMain && !showPrevCard) return null;
-            if (!showMain && prev)
-              return (
-                <div className="max-w-md">
-                  <PreviousLessonCard lesson={prev} />
-                </div>
-              );
+            // 初回（前回の授業が無い回）は、志望校の日程と自己分析で埋める
+            const isFirst = !!prep && !prev;
+            const coach =
+              item && isWritableItem(item) ? (
+                <StudentBoardCoach
+                  key={`coach-${item.id}`}
+                  sessionId={id}
+                  itemId={item.id}
+                  paused={isCoachPaused(board)}
+                  flushRef={boardFlushRef}
+                />
+              ) : null;
             return (
-              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-                <main className="bg-card overflow-hidden rounded-2xl pb-4">
+              <div className="grid gap-4 md:grid-cols-[17rem_minmax(0,1fr)] md:items-start lg:grid-cols-[minmax(20rem,25rem)_minmax(0,1fr)]">
+                <main className="bg-card overflow-hidden rounded-2xl pb-4 empty:hidden md:order-2">
                   <LessonGoalBand goal={session.lessonGoal} />
-                  {showBoard && (
+                  {item && (
                     <div className="px-4 pt-4 sm:px-5">
-                      <StudentBoardView sessionId={id} board={board} />
+                      <StudentBoardView
+                        sessionId={id}
+                        board={board}
+                        flushRef={boardFlushRef}
+                        hideCoach
+                      />
                     </div>
                   )}
                   {prev && showTodos && <PreviousTodos lesson={prev} />}
                   {prep && showWritten && <WrittenSincePrevious data={prep} />}
+                  {isFirst && <FirstLessonSections side={side} />}
+                  {showPrevCard && prev && (
+                    <div className="px-4 pt-4 sm:px-5">
+                      <PreviousLessonCard lesson={prev} />
+                    </div>
+                  )}
                 </main>
-                {showPrevCard && prev && (
-                  <aside className="space-y-4">
-                    <PreviousLessonCard lesson={prev} />
-                  </aside>
-                )}
+                <div className="md:order-1 md:self-stretch">
+                  <StudentLessonSide
+                    side={side}
+                    coach={coach}
+                    coachKey={coach && item ? item.id : null}
+                  />
+                </div>
               </div>
             );
           })()

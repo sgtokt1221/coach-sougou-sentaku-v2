@@ -224,7 +224,7 @@ export const BOARD_KIND_LABELS: Record<BoardItemKind, string> = {
 
 export const DOCUMENT_MODE_LABELS: Record<DocumentBoardMode, string> = {
   edit: "一緒に直す",
-  rewrite: "白紙から書き直す",
+  rewrite: "新しい書類で書く",
 };
 
 /** 生徒・講師の画面に出す問題の種類 */

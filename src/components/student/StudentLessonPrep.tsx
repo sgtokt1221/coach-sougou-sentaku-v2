@@ -197,7 +197,7 @@ export function PreviousLessonCard({ lesson }: { lesson: PreviousLesson }) {
   if (!lesson.overview && !lesson.verdict) return null;
   const v = lesson.verdict ? VERDICT[lesson.verdict] : null;
   return (
-    <section className="bg-card space-y-2.5 rounded-2xl p-4">
+    <section className="bg-muted/60 space-y-2.5 rounded-2xl p-4">
       <div className="flex items-baseline gap-2">
         <h2 className="flex-1 text-base font-bold">前回の授業</h2>
         <span className="text-muted-foreground text-sm">
@@ -219,7 +219,7 @@ export function PreviousLessonCard({ lesson }: { lesson: PreviousLesson }) {
       )}
       <Link
         href={`/student/sessions/${lesson.id}`}
-        className="bg-muted hover:bg-muted/70 flex h-11 items-center justify-center gap-1 rounded-xl text-sm font-bold"
+        className="bg-card hover:bg-card/70 flex h-11 items-center justify-center gap-1 rounded-xl text-sm font-bold"
       >
         報告を見る
         <ChevronRight className="size-4" />

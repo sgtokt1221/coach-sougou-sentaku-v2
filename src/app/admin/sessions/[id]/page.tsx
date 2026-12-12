@@ -81,7 +81,10 @@ import { SessionReportDialog } from "@/components/admin/SessionReportDialog";
 import { AdminResearchSession } from "@/components/admin/AdminResearchSession";
 import { StartCallButton } from "@/components/call/StartCallButton";
 import { PresenceDot } from "@/components/sessions/LessonPresenceBanner";
-import { useLessonPresence, useLessonPresenceBeat } from "@/lib/hooks/useLessonPresence";
+import {
+  useLessonPresence,
+  useLessonPresenceBeat,
+} from "@/lib/hooks/useLessonPresence";
 
 const STATUS_VARIANT: Record<
   SessionStatus,
@@ -268,7 +271,9 @@ export default function AdminSessionDetailPage() {
   const visitedStages = useVisitedTabs(stage);
   // 授業の画面を開いている間は、生徒に「先生が入った」を知らせる。生徒が入っていればしるしを出す
   useLessonPresenceBeat(session?.studentId ? session.id : null);
-  const studentIn = useLessonPresence().some((e) => e.sessionId === session?.id);
+  const studentIn = useLessonPresence().some(
+    (e) => e.sessionId === session?.id
+  );
 
   if (loading) {
     return (
@@ -738,7 +743,7 @@ export default function AdminSessionDetailPage() {
           </div>
         ) : (
           // isolate: 中の札・つまみの z-index を貼り付けた帯より上に出さない
-          <div className="isolate mx-auto grid max-w-[1360px] items-start gap-6 px-4 py-6 xl:grid-cols-[minmax(0,1fr)_380px] lg:px-8">
+          <div className="isolate mx-auto grid max-w-[1360px] items-start gap-6 px-4 py-6 lg:px-8 xl:grid-cols-[minmax(0,1fr)_380px]">
             {/* min-w-0: グリッド子が中の長文・図で膨らむのを防ぐ */}
             <div className="min-w-0">
               <LazyKeepTabsContent
@@ -799,6 +804,7 @@ export default function AdminSessionDetailPage() {
                 {session.studentId && !session.isResearch && (
                   <SessionBoardPanel
                     sessionId={id}
+                    studentId={session.studentId}
                     active={stage === "class"}
                   />
                 )}
