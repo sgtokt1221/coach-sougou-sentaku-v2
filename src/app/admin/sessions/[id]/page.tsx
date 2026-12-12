@@ -885,10 +885,8 @@ export default function AdminSessionDetailPage() {
           </div>
         )}
 
-        {/* 先生の AI 相談。右下の球で開け閉めする */}
-        {stage === "class" && session.studentId && (
-          <TeacherConsult sessionId={id} />
-        )}
+        {/* 先生の AI 相談。右下の球で開け閉めする（授業・振り返りのどちらでも） */}
+        {session.studentId && <TeacherConsult sessionId={id} />}
 
         {session.studentId && (
           <SessionReportDialog
