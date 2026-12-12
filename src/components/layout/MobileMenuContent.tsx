@@ -25,6 +25,7 @@ import {
   Shield,
   Trophy,
   BarChart3,
+  Coins,
   BookMarked,
   BookOpen,
 } from "lucide-react";
@@ -208,6 +209,7 @@ const superadminSecondary: ListItem[] = [
   { label: "大学データ", href: "/admin/universities", icon: Database },
   { label: "合格者答案", href: "/admin/passers", icon: Trophy },
   { label: "分析", href: "/admin/analytics", icon: BarChart3 },
+  { label: "AIの費用", href: "/superadmin/ai-costs", icon: Coins },
   // Admin View（管理者ダッシュボード）は廃止。担当の分離を崩さないため
 ];
 

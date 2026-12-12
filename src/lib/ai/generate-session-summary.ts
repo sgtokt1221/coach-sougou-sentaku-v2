@@ -1,5 +1,6 @@
 import type { SessionSummary } from "@/lib/types/session";
 import { buildSummaryPrompt } from "@/lib/ai/prompts/summary";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 
 const EMPTY_SUMMARY: SessionSummary = {
   overview: "",
@@ -21,15 +22,14 @@ export async function generateSessionSummary(params: {
   transcript?: string;
   /** 授業の板（生徒が画面に書いたもの）。formatBoardDigest で組んだ文 */
   board?: string;
-}): Promise<SessionSummary> {
+}, ai: AiCaller): Promise<SessionSummary> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     throw new Error("APIキーが設定されていません");
   }
 
   try {
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic(ai);
     const prompt = buildSummaryPrompt({ type: params.type });
     const contentText =
       [

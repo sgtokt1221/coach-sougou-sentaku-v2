@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 import type { TemplateInfo } from "@/lib/types/ocr";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
 
@@ -21,11 +21,11 @@ const FALLBACK: TemplateInfo = {
  * @param base64Data 前処理前の画像base64
  * @returns TemplateInfo
  */
-export async function detectTemplate(base64Data: string): Promise<TemplateInfo> {
+export async function detectTemplate(base64Data: string, ai: AiCaller): Promise<TemplateInfo> {
   if (!process.env.ANTHROPIC_API_KEY) return FALLBACK;
   if (process.env.ESSAY_TEMPLATE_OCR_ENABLED === "false") return FALLBACK;
   try {
-    const client = new Anthropic();
+    const client = createAnthropic(ai);
     const response = await client.messages.create({
       model: AI_MODEL_SONNET,
       max_tokens: 300,

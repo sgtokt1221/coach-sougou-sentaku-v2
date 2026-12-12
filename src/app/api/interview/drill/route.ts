@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
+import { verifyAuthToken } from "@/lib/firebase/admin";
 import {
   buildDrillQuestionPrompt,
   buildDrillEvaluationPrompt,
@@ -112,6 +113,11 @@ async function saveInterviewDrill(
 }
 
 export async function POST(request: NextRequest) {
+  // 認証なしで有料の AI を呼べた
+  const caller = await verifyAuthToken(request);
+  if (!caller) {
+    return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
+  }
   const authHeader = request.headers.get("Authorization");
   try {
     const body: DrillRequest = await request.json();
@@ -154,7 +160,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "interview-drill", uid: caller.uid });
 
     if (action === "question") {
       const { category, questionId, excludeId } = body as DrillQuestionRequest;

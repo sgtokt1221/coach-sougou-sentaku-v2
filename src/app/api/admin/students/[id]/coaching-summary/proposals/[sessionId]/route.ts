@@ -3,6 +3,7 @@ import { loadBoardDigest } from "@/lib/sessions/board-digest-store";
 import { requireRole, scopeStudentById } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import { proposeCoachingSummary } from "@/lib/ai/coaching-summary-propose";
+import { createAnthropic } from "@/lib/ai/usage";
 import {
   applyProposal,
   dismissProposal,
@@ -108,7 +109,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       session: s,
       weaknesses,
       board,
-    });
+    }, createAnthropic({ feature: "lesson-coaching", uid: g.id }));
   } catch (err) {
     console.error("[coaching-summary/propose] failed:", err);
     return NextResponse.json({ error: "書き換え案を作れませんでした" }, { status: 502 });

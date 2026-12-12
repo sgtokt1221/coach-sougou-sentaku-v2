@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { recordTranscription } from "@/lib/ai/usage";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import type { Session, LessonTranscription } from "@/lib/types/session";
 
@@ -95,8 +96,16 @@ export async function POST(
     const data = (await whisperRes.json()) as {
       text?: string;
       language?: string;
+      duration?: number;
       segments?: Array<{ start: number; end: number; text: string }>;
     };
+    await recordTranscription(
+      session.studentId
+        ? { feature: "lesson-transcribe", uid: session.studentId }
+        : { feature: "lesson-transcribe", system: true },
+      "whisper-1",
+      data.duration ?? data.segments?.at(-1)?.end ?? 0
+    );
 
     const transcription: LessonTranscription = {
       fullText: data.text ?? "",

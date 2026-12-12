@@ -137,6 +137,7 @@ async function main() {
       }
 
       const result = await reviewEssayCore({
+        ai: { feature: "essay-review", system: true },
         ocrText: r.ocrText as string,
         topic: r.topic as string | undefined,
         questionType: retry.questionType ?? undefined,

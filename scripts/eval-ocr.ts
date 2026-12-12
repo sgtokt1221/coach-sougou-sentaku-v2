@@ -13,6 +13,8 @@ import { runOcr } from "@/lib/ocr/orchestrator";
 import { finishPreprocess } from "@/lib/ocr/preprocess";
 import { characterErrorRate } from "@/lib/ocr/text";
 
+process.env.AI_USAGE_SCOPE ??= "eval";
+
 const ROOT = path.resolve("evalset");
 const IMAGES = path.join(ROOT, "images");
 const GT = path.join(ROOT, "groundtruth.json");
@@ -27,12 +29,12 @@ async function main() {
     const buf = fs.readFileSync(path.join(IMAGES, file));
     const base64 = buf.toString("base64");
     const qc = await serverQualityCheck(base64);
-    const template = await detectTemplate(base64);
+    const template = await detectTemplate(base64, { feature: "essay-ocr", system: true });
     let corrected = base64;
     if (template.kind === "genko" && template.corners) corrected = (await normalizeByCorners(base64, template.corners)) ?? base64;
     else if (template.skewAngle) corrected = await deskewByAngle(base64, template.skewAngle);
     const normalized = await finishPreprocess(corrected);
-    const { engines, proposedText } = await runOcr(normalized, template);
+    const { engines, proposedText } = await runOcr(normalized, template, { feature: "essay-ocr", system: true });
     const cer = characterErrorRate(truth.text, proposedText);
     sumCer += cer; n++;
     if (truth.expectedKind && truth.expectedKind !== template.kind) templateMiss++;

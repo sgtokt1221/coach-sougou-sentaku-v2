@@ -56,6 +56,7 @@ export function Header() {
     if (pathname.startsWith("/superadmin/students")) return "生徒管理";
     if (pathname.startsWith("/superadmin/teachers")) return "講師管理";
     if (pathname.startsWith("/superadmin/dashboard")) return "スーパーダッシュボード";
+    if (pathname.startsWith("/superadmin/ai-costs")) return "AIの費用";
     return "ホーム";
   };
 

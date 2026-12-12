@@ -7,7 +7,11 @@
  *   C. 片側録音（話者が分かれていない）でも引用が文字起こしにある
  */
 import { judgeSession } from "../src/lib/ai/session-judge";
+import { createAnthropic } from "../src/lib/ai/usage";
 import type { LessonPrepPlan, LessonTranscriptRecord } from "../src/lib/types/session";
+
+process.env.AI_USAGE_SCOPE ??= "eval";
+const client = createAnthropic({ feature: "lesson-judge", system: true });
 
 type Seg = LessonTranscriptRecord["segments"][number];
 const T = (start: number, text: string): Seg => ({ speaker: "teacher", start, text });
@@ -44,7 +48,7 @@ async function main() {
         S(40, "意見が割れたときにまとめる方法を学びたい、です。"),
         T(60, "今日はここまでにしよう。"),
       ]),
-    });
+    }, client);
     ok("A: 聞いていない問いは not_asked", r.questions[1].verdict === "not_asked", r.questions[1].verdict);
     ok("A: 答えた問いは ok か partial", ["ok", "partial"].includes(r.questions[0].verdict), r.questions[0].verdict);
     ok("A: 引用が文字起こしにある", r.questions[0].quoteVerified, r.questions[0].studentQuote);
@@ -67,7 +71,7 @@ async function main() {
         T(late, "最後に。この学部の授業で、自分の問いとつながるものはある？"),
         S(late + 10, "まちづくり論です。空き家の話し合いをどうまとめるかを学べるからです。"),
       ]),
-    });
+    }, client);
     const q = r.questions[0];
     ok("B: 後半で答えた問いを取りこぼさない", !["not_asked", "unknown"].includes(q.verdict), q.verdict);
     ok("B: 時刻が後半を指す", (q.atSec ?? 0) >= late, String(q.atSec));
@@ -83,7 +87,7 @@ async function main() {
         T(9, "合意形成の方法を学びたいからです。"),
         T(20, "いいね、先に結論が言えたね。"),
       ]),
-    });
+    }, client);
     ok("C: 話者が分かれていない", r.speakerSeparated === false);
     const q = r.questions[0];
     ok("C: 引用は文字起こしにあるか、空", q.studentQuote === "" || q.quoteVerified, `${q.verdict} ${q.studentQuote}`);

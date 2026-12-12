@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildSelfAnalysisPrompt } from "@/lib/ai/prompts/self-analysis";
 import { requireRole } from "@/lib/api/auth";
+import { createAnthropic } from "@/lib/ai/usage";
 
 interface WorkshopRequest {
   step: number;
@@ -35,8 +36,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "self-analysis", uid: auth.uid });
 
     // Step 7「統合・言語化」では、登録済み志望校の実AP本文をプロンプトに注入する。
     // 認証・志望校が無い場合は従来どおり（対話内容ベース）にフォールバックする。

@@ -230,7 +230,9 @@ export async function PATCH(
         const summary = await generateSessionSummary({
           notes: prevData.notes,
           type: prevData.type,
-        });
+        }, prevData.studentId
+          ? { feature: "lesson-summary", uid: prevData.studentId }
+          : { feature: "lesson-summary", system: true });
         updatePayload.summary = summary;
         versioned.push("summary");
         // 自動公開はしない。講師がレビュー後「報告書を共有」を押して公開する。

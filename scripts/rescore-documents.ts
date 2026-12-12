@@ -93,6 +93,7 @@ async function main() {
       const { feedback } = await reviewDocumentCore({
         documentId: d.id,
         ownerUid: x.userId,
+        ai: { feature: "document-review", system: true },
       });
       console.log(
         `${d.id}  ${nameByUid.get(x.userId) ?? x.userId}  ${x.type} (${x.wordCount ?? "?"}字)\n` +

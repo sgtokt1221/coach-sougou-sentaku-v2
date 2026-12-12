@@ -1,8 +1,8 @@
 import type { Firestore } from "firebase-admin/firestore";
 import type { Session } from "@/lib/types/session";
-import { recordAiTrace } from "@/lib/ai/trace";
 import { stripMarkdown } from "@/lib/ai/plain-text";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 import {
   buildBoardCoachSystemPrompt,
   buildBoardHintPrompt,
@@ -63,15 +63,12 @@ function promptInput(item: BoardItem, text: string): BoardCoachPromptInput {
 }
 
 async function callClaude(
-  feature: string,
-  uid: string,
+  caller: AiCaller,
   system: string,
   messages: { role: "user" | "assistant"; content: string }[],
   maxTokens: number
 ) {
-  const Anthropic = (await import("@anthropic-ai/sdk")).default;
-  const client = new Anthropic();
-  const startedAt = Date.now();
+  const client = createAnthropic(caller);
   try {
     const res = await client.messages.create({
       model: MODEL,
@@ -84,26 +81,10 @@ async function callClaude(
     const reply = stripMarkdown(
       block?.type === "text" ? block.text : ""
     ).trim();
-    void recordAiTrace({
-      feature,
-      model: MODEL,
-      startedAt,
-      usage: res.usage,
-      uid,
-      ok: true,
-    });
     if (!reply) throw new BoardError("AI が返事を作れませんでした", 502);
     return reply;
   } catch (e) {
     if (e instanceof BoardError) throw e;
-    void recordAiTrace({
-      feature,
-      model: MODEL,
-      startedAt,
-      uid,
-      ok: false,
-      errorMessage: e instanceof Error ? e.message : String(e),
-    });
     throw new BoardError("AI の返事に失敗しました", 502);
   }
 }
@@ -155,8 +136,7 @@ export async function askBoardCoach(
     itemId
   );
   const reply = await callClaude(
-    "board-coach",
-    uid,
+    { feature: "board-coach", uid },
     buildBoardCoachSystemPrompt(promptInput(item, text)),
     [
       ...history
@@ -264,8 +244,9 @@ export async function makeTeacherHint(
     relatedWeakness: practice?.relatedWeakness,
   });
   const reply = await callClaude(
-    "board-teacher-hint",
-    teacherUid,
+    session.studentId
+      ? { feature: "board-teacher-hint", uid: session.studentId }
+      : { feature: "board-teacher-hint", system: true },
     system,
     [{ role: "user", content: "先生へのヒントを出してください。" }],
     800

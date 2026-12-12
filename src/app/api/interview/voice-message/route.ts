@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
 import { buildWhisperPrompt } from "@/lib/interview/whisper-context";
 import { AI_MODEL_FAST } from "@/lib/ai/prompt-versions";
+import { createAnthropic, recordTranscription } from "@/lib/ai/usage";
 
 export async function POST(request: NextRequest) {
   // 認証なしで有料の AI を呼べた
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
         formData.append("file", blob, `recording.${ext}`);
         formData.append("model", "whisper-1");
         formData.append("language", "ja");
+        formData.append("response_format", "verbose_json");
 
         // 学部文脈を Whisper に伝え同音異義語の誤認識を抑制
         // 例: 法学系では「ほうそう」→「法曹」(「放送」ではなく)
@@ -53,6 +55,13 @@ export async function POST(request: NextRequest) {
 
         const whisperData = await whisperRes.json().catch(() => ({}));
         console.log("[voice-message] Whisper response:", whisperRes.status, JSON.stringify(whisperData).slice(0, 200));
+        if (whisperRes.ok) {
+          await recordTranscription(
+            { feature: "interview-voice", uid: auth.uid },
+            "whisper-1",
+            Number(whisperData.duration) || 0
+          );
+        }
         if (whisperRes.ok && whisperData.text) {
           transcribedText = whisperData.text;
           transcriptionSource = "whisper";
@@ -83,9 +92,8 @@ export async function POST(request: NextRequest) {
 
     if (anthropicKey) {
       try {
-        const { default: Anthropic } = await import("@anthropic-ai/sdk");
         const { buildInterviewSystemPrompt } = await import("@/lib/ai/prompts/interview");
-        const client = new Anthropic();
+        const client = createAnthropic({ feature: "interview-voice", uid: auth.uid });
 
         // システムプロンプトを構築
         let systemPrompt = "あなたは大学入試の面接官です。総合型選抜の面接を行ってください。日本語で応答してください。";

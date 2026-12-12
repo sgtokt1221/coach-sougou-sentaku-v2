@@ -24,17 +24,19 @@ export async function POST(
     if (!snap.exists) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
-    const denied = await assertSessionAccess(
-      adminDb,
-      { ...snap.data(), id: snap.id } as Session,
-      auth,
-    );
+    const session = { ...snap.data(), id: snap.id } as Session;
+    const denied = await assertSessionAccess(adminDb, session, auth);
     if (denied) return denied;
 
     const body = await request.json();
     const { notes, type } = body;
 
-    const summary = await generateSessionSummary({ notes, type });
+    const summary = await generateSessionSummary(
+      { notes, type },
+      session.studentId
+        ? { feature: "lesson-summary", uid: session.studentId }
+        : { feature: "lesson-summary", system: true },
+    );
 
     // 以前はクライアント SDK で書いており、サーバーでは未ログイン扱いで
     // ルールに拒否され、保存されないまま成功を返していた

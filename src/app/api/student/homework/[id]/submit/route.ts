@@ -290,6 +290,7 @@ async function submitEssay(args: {
   let sentenceCheck: SentenceCheckResult | null = null;
   try {
     const coreResult = await reviewEssayCore({
+      ai: { feature: "essay-review", uid },
       ocrText: bodyText,
       topic: homework.snapshot.title,
       questionType,
@@ -449,6 +450,7 @@ async function submitInterview(args: {
   let conversationSummary;
   try {
     const coreResult = await scoreInterviewCore({
+      ai: { feature: "interview-score", uid },
       messages,
       universityName,
       facultyName,

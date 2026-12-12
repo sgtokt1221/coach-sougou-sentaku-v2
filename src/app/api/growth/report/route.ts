@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole, scopeStudentById } from "@/lib/api/auth";
 import { adminDb } from "@/lib/firebase/admin";
+import { createAnthropic } from "@/lib/ai/usage";
 import type { GrowthReport } from "@/lib/types/analytics";
 
 export const maxDuration = 60;
@@ -43,7 +44,6 @@ export async function GET(request: NextRequest) {
   try {
     const { buildGrowthReportPrompt } =
       await import("@/lib/ai/prompts/growth-report");
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
 
     const { searchParams } = new URL(request.url);
     const queryUserId = searchParams.get("userId");
@@ -177,7 +177,7 @@ export async function GET(request: NextRequest) {
       avgComparison
     );
 
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "growth-report", uid: userId });
     const response = await client.messages.create({
       model: "claude-sonnet-4-6",
       max_tokens: 2048,

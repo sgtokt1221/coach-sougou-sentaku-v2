@@ -165,6 +165,7 @@ async function rescoreSince(since: string) {
     }
     try {
       const out = await reviewEssayCore({
+        ai: { feature: "essay-review", system: true },
         ...(await reviewInputOf(e, weaknessCache.get(e.userId)!)),
         ...(previousAttempt ? { previousAttempt } : {}),
       });
@@ -241,9 +242,10 @@ async function main() {
   for (const d of list) {
     const e = d.data();
     try {
-      const out = await reviewEssayCore(
-        await reviewInputOf(e, "（過去の弱点なし）")
-      );
+      const out = await reviewEssayCore({
+        ...(await reviewInputOf(e, "（過去の弱点なし）")),
+        ai: { feature: "essay-review", system: true },
+      });
 
       const before = e.scores;
       const after = out.scores;

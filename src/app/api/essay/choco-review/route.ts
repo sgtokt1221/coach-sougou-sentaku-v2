@@ -59,6 +59,7 @@ export async function POST(request: NextRequest) {
       paragraphs: passage.paragraphs,
       blankIndex,
       studentText,
+      ai: { feature: "choco", uid },
     });
   } catch (err) {
     console.error("[choco-review] AI failed:", err);

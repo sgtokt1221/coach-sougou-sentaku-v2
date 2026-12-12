@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { buildEssayReviewPrompt } from "@/lib/ai/prompts/essay";
 import { EssayReviewOutputSchema } from "@/lib/ai/schemas/essay-review";
@@ -136,14 +136,14 @@ export class EssayReviewParseError extends Error {
 }
 
 export async function reviewEssayCore(
-  input: EssayReviewCoreInput
+  input: EssayReviewCoreInput & { ai: AiCaller }
 ): Promise<EssayReviewCoreOutput> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     throw new Error("ANTHROPIC_API_KEY が設定されていません");
   }
 
-  const client = new Anthropic();
+  const client = createAnthropic(input.ai);
   const calls: AiCallRecord[] = [];
   const onCall = (record: AiCallRecord) => calls.push(record);
   const startedAt = Date.now();

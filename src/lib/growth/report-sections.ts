@@ -1,5 +1,6 @@
 import { buildLessonObservationSummaryPrompt } from "@/lib/ai/prompts/lesson-summary";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 import { documentScoreLayout, documentTotal } from "@/lib/documents/score-axes";
 import type { DocumentFeedback } from "@/lib/types/document";
 import type { GrowthReport } from "@/lib/types/growth-report";
@@ -73,7 +74,7 @@ export async function loadLessonSections(
   studentId: string,
   start: Date,
   end: Date,
-  opts: { studentName: string; extractObservations: boolean }
+  opts: { studentName: string; extractObservations: boolean; ai: AiCaller }
 ): Promise<{
   sessionSummary: GrowthReport["sessionSummary"];
   sessionDigest: GrowthReport["sessionDigest"];
@@ -114,8 +115,7 @@ export async function loadLessonSections(
       ...notes,
     ].join("\n---\n");
     try {
-      const Anthropic = (await import("@anthropic-ai/sdk")).default;
-      const client = new Anthropic();
+      const client = createAnthropic(opts.ai);
       const resp = await client.messages.create({
         model: AI_MODEL_SONNET,
         max_tokens: 500,

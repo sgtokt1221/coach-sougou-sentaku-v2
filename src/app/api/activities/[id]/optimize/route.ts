@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireFeature } from "@/lib/api/subscription";
+import { createAnthropic } from "@/lib/ai/usage";
 import { buildActivityOptimizePrompt } from "@/lib/ai/prompts/activity";
 import type { ActivityOptimization } from "@/lib/types/activity";
 
@@ -78,8 +79,7 @@ export async function POST(
       ? `動機: ${structured.motivation}\n行動: ${structured.actions.join("、")}\n成果: ${structured.results.join("、")}\n学び: ${structured.learnings.join("、")}\n接続: ${structured.connection}`
       : activityDesc;
 
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "activity-optimize", uid });
 
     const systemPrompt = buildActivityOptimizePrompt(universityName, facultyName, admissionPolicy);
 

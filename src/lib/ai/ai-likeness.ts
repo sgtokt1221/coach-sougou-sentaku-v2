@@ -1,10 +1,10 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { buildAiLikenessPrompt } from "@/lib/ai/prompts/ai-likeness";
 import { aiLikenessLevel } from "@/lib/types/document";
 import type { DocumentAiLikeness } from "@/lib/types/document";
 import { AI_MODEL_SONNET, AI_PROMPT_VERSIONS } from "@/lib/ai/prompt-versions";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 
 /** 個別性・テンプレ表現チェックに必要な書類コンテキスト。 */
 export interface AiLikenessContext {
@@ -25,13 +25,15 @@ const AiLikenessOutputSchema = z.object({
  * 生徒用 API と管理者用 API の両方から呼ばれる共通ロジック。
  * @param content 判定対象の本文
  * @param ctx 書類タイプ・大学名・学部名
+ * @param ai 費用の記録先（書類の持ち主の生徒）
  * @throws レスポンスがパースできない、またはスコアが数値として取得できない場合
  */
 export async function checkAiLikeness(
   content: string,
-  ctx: AiLikenessContext
+  ctx: AiLikenessContext,
+  ai: AiCaller
 ): Promise<DocumentAiLikeness> {
-  const client = new Anthropic();
+  const client = createAnthropic(ai);
   const systemPrompt = buildAiLikenessPrompt(
     ctx.documentType,
     ctx.universityName,

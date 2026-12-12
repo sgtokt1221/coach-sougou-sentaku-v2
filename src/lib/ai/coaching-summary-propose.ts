@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import {
   digestTexts,
   formatBoardDigest,
@@ -74,7 +74,7 @@ function block(title: string, body: string | undefined | null): string {
 
 export async function proposeCoachingSummary(
   input: ProposeInput,
-  client: Anthropic = new Anthropic()
+  client: Anthropic
 ): Promise<ProposeOutput> {
   const { session, summary } = input;
   const board = input.board ?? [];

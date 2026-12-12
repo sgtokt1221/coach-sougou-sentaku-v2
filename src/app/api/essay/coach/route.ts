@@ -9,7 +9,7 @@ import {
   COACH_PAUSED_MESSAGE,
   coachPausedForStudent,
 } from "@/lib/sessions/board-coach-store";
-import { recordAiTrace } from "@/lib/ai/trace";
+import { createAnthropic } from "@/lib/ai/usage";
 import { stripMarkdown } from "@/lib/ai/plain-text";
 import {
   buildEssayCoachSystemPrompt,
@@ -435,12 +435,10 @@ export async function POST(request: NextRequest) {
     oralExam,
   });
 
-  // Claude 呼び出し (LLMOps: レイテンシ・トークン・コストをトレース記録)
+  // Claude 呼び出し
   let reply = "";
-  const traceStart = Date.now();
   try {
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "essay-coach", uid });
     const response = await client.messages.create({
       model: COACH_MODEL,
       // 背景知識を聞かれたときは長めに答えるため、600 では途中で切れる
@@ -458,26 +456,8 @@ export async function POST(request: NextRequest) {
     reply = stripMarkdown(
       response.content[0]?.type === "text" ? response.content[0].text : ""
     );
-    void recordAiTrace({
-      feature: "essay-coach",
-      model: COACH_MODEL,
-      startedAt: traceStart,
-      usage: response.usage,
-      uid,
-      ok: true,
-      meta: { turnCount },
-    });
   } catch (err) {
     console.error("[essay/coach] Claude call failed:", err);
-    void recordAiTrace({
-      feature: "essay-coach",
-      model: COACH_MODEL,
-      startedAt: traceStart,
-      uid,
-      ok: false,
-      errorMessage: err instanceof Error ? err.message : String(err),
-      meta: { turnCount },
-    });
     return NextResponse.json(
       { error: "AI 応答に失敗しました" },
       { status: 500 }

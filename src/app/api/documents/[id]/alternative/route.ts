@@ -25,6 +25,7 @@ import type { DocumentGeneration } from "@/lib/types/document";
 import { ensureFacultyInfo } from "@/lib/universities/faculty-info-request";
 import { findSubmissionSet } from "@/lib/documents/companion";
 import { normalizeCustomName, normalizeDocumentQuestion } from "@/lib/documents/kind";
+import { createAnthropic } from "@/lib/ai/usage";
 
 /**
  * AI で作った下書きの「別の案」を作る（2026-11-26）。保存した生成条件（documents.generation）で
@@ -124,7 +125,8 @@ export async function POST(
         { status: 503 }
       );
     }
-    const { default: Anthropic } = await import("@anthropic-ai/sdk");
+    const anthropic = () =>
+      createAnthropic({ feature: "document-draft", uid: auth.uid }, { apiKey });
 
     let draft: string;
     if (generation.source === "draft") {
@@ -147,7 +149,7 @@ export async function POST(
       draft = isDev
         ? `（別の案: ${reason}）\n\n${previousDraft}`
         : (
-            await writeTemplateDraft(new Anthropic({ apiKey }), material, {
+            await writeTemplateDraft(anthropic(), material, {
               framework,
               frameworkType: generation.frameworkType!,
               documentType,
@@ -167,7 +169,7 @@ export async function POST(
       draft = isDev
         ? mockStatementDraft(material, alternative).draft
         : (
-            await writeStatementDraft(new Anthropic({ apiKey }), material, {
+            await writeStatementDraft(anthropic(), material, {
               targetWordCount,
               emphasis,
               universityResearch,

@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     const consented = consent === true;
 
     // 2. 検出
-    const template = await detectTemplate(original);
+    const template = await detectTemplate(original, { feature: "essay-ocr", uid: studentId });
 
     // 3. 幾何補正（原稿用紙=四隅ワープ / 普通紙=回転 / 失敗=無補正）
     let corrected = original;
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
     const normalized = await finishPreprocess(corrected);
 
     // 5. OCR
-    const { engines, proposedText } = await runOcr(normalized, template);
+    const { engines, proposedText } = await runOcr(normalized, template, { feature: "essay-ocr", uid: studentId });
     if (!proposedText.trim()) {
       return NextResponse.json({ error: "画像からテキストを読み取れませんでした" }, { status: 422 });
     }

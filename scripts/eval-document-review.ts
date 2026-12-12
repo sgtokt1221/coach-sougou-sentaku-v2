@@ -16,6 +16,9 @@ import { documentScoreLayout, documentTotal } from "@/lib/documents/score-axes";
 import { getRankFromPercentage } from "@/lib/score-rank";
 import type { DocumentFeedback } from "@/lib/types/document";
 import { DOC_CASES, type DocCase, type DocExpectation } from "./eval/document-review-cases";
+import { createAnthropic } from "@/lib/ai/usage";
+
+process.env.AI_USAGE_SCOPE ??= "eval";
 
 function opt(name: string): string | undefined {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
@@ -216,7 +219,7 @@ async function main(): Promise<void> {
           targetWordCount: c.input.targetWordCount,
           previous: null,
           model: MODEL,
-        });
+        }, createAnthropic({ feature: "document-review", system: true }));
         writeFileSync(`${OUT}/traces/${c.id}_rep${rep}.json`, JSON.stringify(feedback, null, 2));
         const row = toRow(c, rep, feedback, telemetry.durationMs, telemetry.usage);
         appendFileSync(`${OUT}/results.jsonl`, JSON.stringify(row) + "\n");

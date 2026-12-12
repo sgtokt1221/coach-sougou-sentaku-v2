@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import { judgeSession } from "@/lib/ai/session-judge";
+import { createAnthropic } from "@/lib/ai/usage";
 import { loadBoardDigest } from "@/lib/sessions/board-digest-store";
 import {
   loadJudgment,
@@ -69,7 +70,14 @@ export async function POST(request: NextRequest, { params }: Params) {
     );
   }
   try {
-    const ai = await judgeSession({ plan, transcript, board });
+    const ai = await judgeSession(
+      { plan, transcript, board },
+      createAnthropic(
+        g.session.studentId
+          ? { feature: "lesson-judge", uid: g.session.studentId }
+          : { feature: "lesson-judge", system: true }
+      )
+    );
     await saveJudgmentAi(g.db, g.id, ai);
   } catch (err) {
     console.error("[judgment] failed:", err);

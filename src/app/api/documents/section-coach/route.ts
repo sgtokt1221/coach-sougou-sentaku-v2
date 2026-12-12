@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { createAnthropic } from "@/lib/ai/usage";
 import {
   COACH_PAUSED_MESSAGE,
   coachPausedForStudent,
@@ -219,8 +220,7 @@ export async function POST(request: NextRequest) {
   // Claude 呼び出し
   let reply = "";
   try {
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "document-coach", uid });
     const response = await client.messages.create({
       model: AI_MODEL_SONNET,
       // 背景知識や本文の候補を書くため長めに取る。編集画面ではセクションが

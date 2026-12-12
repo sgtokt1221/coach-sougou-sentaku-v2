@@ -4,6 +4,7 @@ import { requireRole, scopeByOrganization } from "@/lib/api/auth";
 import { getAssignedTeacherIds } from "@/lib/api/teacher-scope";
 import { adminDb } from "@/lib/firebase/admin";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
+import { createAnthropic } from "@/lib/ai/usage";
 import {
   buildFeedbackDraftPrompt,
   FEEDBACK_DRAFT_TONES,
@@ -123,8 +124,7 @@ export async function POST(
   );
 
   try {
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "feedback-draft", uid: studentId });
     const res = await client.messages.create({
       model: AI_MODEL_SONNET,
       max_tokens: 1500,

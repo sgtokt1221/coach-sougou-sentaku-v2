@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { requireRole } from "@/lib/api/auth";
 import { buildAppearanceCheckPrompt } from "@/lib/ai/prompts/appearance";
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "interview-appearance", uid: auth.uid });
     const response = await client.messages.parse({
       model: AI_MODEL_SONNET,
       // 指摘が数件出ると512では本文が途中で切れる。切れた分は検証で全部捨てられる

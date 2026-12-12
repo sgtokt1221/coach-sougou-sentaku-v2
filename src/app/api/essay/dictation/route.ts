@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { recordTranscription } from "@/lib/ai/usage";
 
 const FILLERS = [
   "えーと", "ええと", "えっと",
@@ -60,6 +61,11 @@ export async function POST(request: NextRequest) {
     });
 
     const data = await whisperRes.json();
+    await recordTranscription(
+      { feature: "dictation", uid: auth.uid },
+      "whisper-1",
+      Number(data.duration) || 0
+    );
 
     if (!whisperRes.ok) {
       console.error("[Dictation] Whisper error:", data);

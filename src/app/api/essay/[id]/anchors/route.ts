@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import { adminDb } from "@/lib/firebase/admin";
 import { authorizeEssayAccess } from "@/lib/api/essay-access";
 import { feedbackWithDerivedIssues } from "@/lib/essay/review-core";
@@ -75,7 +75,7 @@ export async function POST(
       toJudge.length === 0
         ? new Map()
         : await judgeFeedbackAnchors({
-            client: new Anthropic(),
+            client: createAnthropic({ feature: "essay-anchors", uid: data.userId }),
             essayText: text,
             items: toJudge,
           });

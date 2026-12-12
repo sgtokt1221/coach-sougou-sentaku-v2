@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { createAnthropic } from "@/lib/ai/usage";
 import { buildActivityFullInterviewPrompt } from "@/lib/ai/prompts/activity";
 import { logAiConversation } from "@/lib/chat/ai-conversation-log";
 import { ACTIVITY_CATEGORY_LABELS } from "@/lib/types/activity";
@@ -45,8 +46,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const Anthropic = (await import("@anthropic-ai/sdk")).default;
-  const client = new Anthropic();
+  const client = createAnthropic({ feature: "activity-interview", uid: auth.uid });
 
   const messages: Array<{ role: "user" | "assistant"; content: string }> = [];
   if (history) {

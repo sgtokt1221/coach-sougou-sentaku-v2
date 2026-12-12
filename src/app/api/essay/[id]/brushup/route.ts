@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import { verifyAuthToken, adminDb } from "@/lib/firebase/admin";
 import { buildEssayBrushupPrompt } from "@/lib/ai/prompts/essay";
 import { cleanAiText, fitToCharLimit } from "@/lib/ai/fit-char-limit";
@@ -86,7 +86,7 @@ export async function POST(
       );
     }
 
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "essay-brushup", uid: auth.uid });
 
     /**
      * 口頭試問型は、問ごとの模範解答にする。答案全体を1本の文章として磨くと、

@@ -12,6 +12,7 @@ import {
   mergeCountMaps,
 } from "@/lib/growth/weakness-aggregate";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
+import { createAnthropic } from "@/lib/ai/usage";
 import { buildPracticeQuestionsPrompt } from "@/lib/ai/prompts/practice-questions";
 import {
   buildComprehensiveAssessmentPrompt,
@@ -315,6 +316,7 @@ export async function POST(request: NextRequest) {
       {
         studentName: studentData.displayName ?? "生徒",
         extractObservations: true,
+        ai: { feature: "student-report", uid: studentId },
       }
     );
 
@@ -448,8 +450,7 @@ export async function POST(request: NextRequest) {
           `[reports/generate] practice context: thisWeekWeakItems=${thisWeekWeakItems.length} thisWeekTopics=${thisWeekEssayTopics.length} thisWeekInterviews=${thisWeekInterviewQuestions.length} chronicWeaknesses=${chronicWeaknesses.length} pastTopics=${pastEssayTopics.length} targets=${studentContext.primaryTargets.length} hasSelfAnalysis=${!!studentContext.selfAnalysis} mbti=${studentContext.mbtiType ?? "none"} activities=${studentContext.recentActivities.length} certs=${studentContext.englishCerts.length}`
         );
 
-        const Anthropic = (await import("@anthropic-ai/sdk")).default;
-        const client = new Anthropic();
+        const client = createAnthropic({ feature: "student-report", uid: studentId });
         const systemPrompt = buildPracticeQuestionsPrompt({
           studentName: studentData.displayName ?? "生徒",
           thisWeekWeakItems,
@@ -566,8 +567,7 @@ export async function POST(request: NextRequest) {
               ? sessionSummary.teacherObservations
               : undefined,
         };
-        const Anthropic = (await import("@anthropic-ai/sdk")).default;
-        const client = new Anthropic();
+        const client = createAnthropic({ feature: "student-report", uid: studentId });
         const systemPrompt =
           buildComprehensiveAssessmentPrompt(comprehensiveInput);
         const resp = await client.messages.create({

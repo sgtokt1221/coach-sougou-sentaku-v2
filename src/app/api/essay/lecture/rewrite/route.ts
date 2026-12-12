@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const client = new Anthropic();
+  const client = createAnthropic({ feature: "essay-lecture", uid });
   const response = await client.messages.parse({
     model: "claude-opus-5",
     // 短文3件の突き合わせ。thinking と本文で共有するので余裕を持たせる

@@ -11,10 +11,10 @@
  *
  * 失敗しても添削は止めない（空の Map を返す）。呼び出し側は弱点の保存より前に await する。
  */
-import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { AI_MODEL_FAST } from "@/lib/ai/prompt-versions";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 import { summarizeUsage, type AiCallRecord } from "@/lib/ai/call-record";
 
 export type StudentQuoteHints = Map<string, { text: string; essayId?: string }>;
@@ -80,7 +80,7 @@ export async function pickStudentQuotes(args: {
   essayId?: string;
   tags: string[];
   detailHints?: Map<string, string>;
-  client?: Anthropic;
+  ai: AiCaller;
   onCall?: (record: AiCallRecord) => void;
 }): Promise<StudentQuoteHints> {
   const out: StudentQuoteHints = new Map();
@@ -102,10 +102,10 @@ export async function pickStudentQuotes(args: {
 
   const sentences = sentencesOf(text);
   if (sentences.length === 0) return out;
-  if (!args.client && !process.env.ANTHROPIC_API_KEY) return out;
+  if (!process.env.ANTHROPIC_API_KEY) return out;
 
   try {
-    const client = args.client ?? new Anthropic();
+    const client = createAnthropic(args.ai);
     const response = await client.messages.parse({
       model: AI_MODEL_FAST,
       max_tokens: 2000,

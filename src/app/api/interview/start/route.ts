@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import { buildInterviewSystemPrompt } from "@/lib/ai/prompts/interview";
 import {
   loadSelectedDocumentsForInterview,
@@ -205,7 +205,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const client = new Anthropic();
+      const client = createAnthropic({ feature: "interview-start", uid: userId });
       // バンク(superadmin管理)から優先候補を取得して system prompt に渡す
       const bankItems = await getInterviewContent(mode as ContentMode, {
         facultyName,

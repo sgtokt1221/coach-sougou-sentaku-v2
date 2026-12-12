@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { recordTranscription } from "@/lib/ai/usage";
 import type { Transcription } from "@/lib/types/interview";
 
 export async function POST(request: NextRequest) {
@@ -45,6 +46,11 @@ export async function POST(request: NextRequest) {
     }
 
     const data = await response.json();
+    await recordTranscription(
+      { feature: "interview-drill", uid: auth.uid },
+      "whisper-1",
+      Number(data.duration) || 0
+    );
 
     const transcription: Transcription = {
       segments: (data.segments || []).map((s: { start: number; end: number; text: string }) => ({

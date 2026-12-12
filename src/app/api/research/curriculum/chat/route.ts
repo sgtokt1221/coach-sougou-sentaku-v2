@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logAiConversation } from "@/lib/chat/ai-conversation-log";
 import { requireRole } from "@/lib/api/auth";
+import { createAnthropic } from "@/lib/ai/usage";
 import { adminDb } from "@/lib/firebase/admin";
 import { loadResearchSelfContext } from "@/lib/ai/research-context";
 import {
@@ -65,8 +66,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ...buildMockCurriculumChat(body.message), selfAnalysisComplete });
     }
 
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "research", uid });
     const messages: Array<{ role: "user" | "assistant"; content: string }> = [];
     for (const m of body.history ?? []) {
       messages.push({ role: m.role === "user" ? "user" : "assistant", content: m.content });

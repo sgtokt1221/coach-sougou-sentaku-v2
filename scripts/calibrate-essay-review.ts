@@ -21,6 +21,8 @@ import { adminDb } from "../src/lib/firebase/admin";
 import { reviewEssayCore } from "../src/lib/essay/review-core";
 import { prepareAdmissionPolicy } from "../src/lib/ai/admission-policy";
 
+process.env.AI_USAGE_SCOPE ??= "eval";
+
 const LIMIT = Number(process.argv[2]) || 6;
 
 type Scores = {
@@ -106,6 +108,7 @@ async function main() {
     let after: Scores;
     try {
       const out = await reviewEssayCore({
+        ai: { feature: "essay-review", system: true },
         ocrText,
         topic: e.topic,
         questionType: ctx.questionType ?? undefined,

@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
@@ -110,7 +110,7 @@ export interface JudgeInput {
 
 export async function judgeSession(
   input: JudgeInput,
-  client: Anthropic = new Anthropic()
+  client: Anthropic
 ): Promise<SessionJudgmentAi> {
   const segs = input.transcript?.segments ?? [];
   const board = input.board ?? [];

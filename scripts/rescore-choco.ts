@@ -73,6 +73,7 @@ async function main() {
         paragraphs: passage.paragraphs,
         blankIndex: r.blankIndex,
         studentText: r.studentText,
+        ai: { feature: "choco", system: true },
       });
       const scores = {
         ...parsed.scores,

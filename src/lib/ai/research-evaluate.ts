@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { adminDb } from "@/lib/firebase/admin";
+import { createAnthropic, recordTranscription } from "@/lib/ai/usage";
 import {
   buildResearchEvalSystemPrompt,
   buildMockResearchEval,
@@ -67,7 +68,11 @@ export interface RunResearchEvaluationResult {
 
 const MAX_ATTACHMENTS = 6;
 
-async function transcribe(audioBase64: string, mimeType: string): Promise<string> {
+async function transcribe(
+  audioBase64: string,
+  mimeType: string,
+  studentUid: string
+): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return "";
   const buf = Buffer.from(audioBase64, "base64");
@@ -75,13 +80,19 @@ async function transcribe(audioBase64: string, mimeType: string): Promise<string
   form.append("file", new Blob([buf], { type: mimeType || "audio/webm" }), "rec.webm");
   form.append("model", "whisper-1");
   form.append("language", "ja");
+  form.append("response_format", "verbose_json");
   const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}` },
     body: form,
   });
   if (!res.ok) throw new Error(`Whisper error ${res.status}`);
-  const data = (await res.json()) as { text?: string };
+  const data = (await res.json()) as { text?: string; duration?: number };
+  await recordTranscription(
+    { feature: "research", uid: studentUid },
+    "whisper-1",
+    data.duration ?? 0
+  );
   return data.text ?? "";
 }
 
@@ -144,7 +155,7 @@ export async function runResearchEvaluation(
   let transcript = (body.transcriptText ?? "").trim();
   if (body.audioBase64) {
     try {
-      const t = await transcribe(body.audioBase64, body.mimeType ?? "audio/webm");
+      const t = await transcribe(body.audioBase64, body.mimeType ?? "audio/webm", studentUid);
       if (t) transcript = t;
     } catch (e) {
       console.error("transcribe failed:", e);
@@ -160,7 +171,7 @@ export async function runResearchEvaluation(
   if (!apiKey) {
     feedback = buildMockResearchEval(topic || "探究テーマ");
   } else {
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "research", uid: studentUid });
     const userContent: Anthropic.MessageParam["content"] = [];
     for (const a of attachments) {
       userContent.push({

@@ -1,4 +1,5 @@
 import type { TemplateInfo, OcrEngineRecord } from "@/lib/types/ocr";
+import type { AiCaller } from "@/lib/ai/usage";
 import { gcvEngine } from "@/lib/ocr/engines/gcv";
 import { claudeGridEngine } from "@/lib/ocr/engines/claude-grid";
 import { claudePlainEngine } from "@/lib/ocr/engines/claude-plain";
@@ -19,7 +20,7 @@ const SECONDARY_ENABLED = process.env.OCR_SECONDARY_ENABLED !== "false";
  * @param template 検出結果
  * @returns エンジン結果配列と proposedText
  */
-export async function runOcr(base64: string, template: TemplateInfo): Promise<OrchestratorResult> {
+export async function runOcr(base64: string, template: TemplateInfo, ai: AiCaller): Promise<OrchestratorResult> {
   const toRecord = (e: { id: string; model: string; promptVersion: string }, r: Awaited<ReturnType<typeof gcvEngine.run>>): OcrEngineRecord => ({
     engineId: e.id as OcrEngineRecord["engineId"],
     model: e.model,
@@ -29,10 +30,10 @@ export async function runOcr(base64: string, template: TemplateInfo): Promise<Or
 
   const primaryEngine = template.kind === "genko" ? claudeGridEngine : claudePlainEngine;
   const tasks: Promise<OcrEngineRecord>[] = [
-    primaryEngine.run({ base64, template }).then((r) => toRecord(primaryEngine, r)),
+    primaryEngine.run({ base64, template, ai }).then((r) => toRecord(primaryEngine, r)),
   ];
   if (template.kind === "genko" && SECONDARY_ENABLED) {
-    tasks.push(gcvEngine.run({ base64, template }).then((r) => toRecord(gcvEngine, r)));
+    tasks.push(gcvEngine.run({ base64, template, ai }).then((r) => toRecord(gcvEngine, r)));
   }
   const engines = await Promise.all(tasks);
 
@@ -46,7 +47,7 @@ export async function runOcr(base64: string, template: TemplateInfo): Promise<Or
     const fallbackEngine = primaryEngine.id === "claude-plain" ? gcvEngine : claudePlainEngine;
     let rec = engines.find((e) => e.engineId === fallbackEngine.id);
     if (!rec) {
-      rec = toRecord(fallbackEngine, await fallbackEngine.run({ base64, template }));
+      rec = toRecord(fallbackEngine, await fallbackEngine.run({ base64, template, ai }));
       engines.push(rec);
     }
     proposedText = rec.text;

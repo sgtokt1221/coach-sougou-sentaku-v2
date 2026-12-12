@@ -320,6 +320,7 @@ export async function POST(request: NextRequest) {
     let sentenceCheck: SentenceCheckResult | null = null;
     try {
       const coreResult = await reviewEssayCore({
+        ai: { feature: "essay-review", uid: essayUserId ?? requestUserId },
         ocrText,
         topic,
         questionType,
@@ -398,6 +399,7 @@ export async function POST(request: NextRequest) {
       essayId,
       tags: weaknessTags,
       detailHints,
+      ai: { feature: "essay-review", uid: essayUserId ?? requestUserId },
     });
 
     // 弱点レコードを更新し成長イベントを生成

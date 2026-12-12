@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { ChocoParagraph, ChocoEvaluation } from "@/lib/types/choco";
 import { buildChocoReviewPrompt } from "@/lib/ai/prompts/choco";
@@ -27,13 +27,14 @@ export async function reviewChocoParagraph(input: {
   paragraphs: ChocoParagraph[];
   blankIndex: number;
   studentText: string;
+  ai: AiCaller;
 }): Promise<ChocoEvaluation> {
   const prompt = buildChocoReviewPrompt(
     input.paragraphs,
     input.blankIndex,
     input.studentText,
   );
-  const client = new Anthropic();
+  const client = createAnthropic(input.ai);
   const response = await client.messages.parse({
     model: AI_MODEL_REVIEW,
     max_tokens: 2000,

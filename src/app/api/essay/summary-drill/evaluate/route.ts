@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
 import { buildSummaryEvaluationPrompt } from "@/lib/ai/prompts/summary-drill";
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
   }
 
   const lang: "ja" | "en" = language === "en" ? "en" : "ja";
-  const client = new Anthropic();
+  const client = createAnthropic({ feature: "summary-drill", uid });
   const prompt = buildSummaryEvaluationPrompt(passageText, summaryText, keyPoints ?? [], lang);
 
   const response = await client.messages.create({

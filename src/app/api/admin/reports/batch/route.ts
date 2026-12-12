@@ -264,6 +264,7 @@ export async function POST(request: NextRequest) {
           loadLessonSections(adminDb!, studentId, start, end, {
             studentName: studentData.displayName ?? "生徒",
             extractObservations: false,
+            ai: { feature: "student-report", uid: studentId },
           }),
           loadDocumentSummary(adminDb!, studentId).catch((err) => {
             console.warn(`[reports/batch] documents failed ${studentId}:`, err);

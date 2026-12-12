@@ -33,6 +33,8 @@ import type {
 } from "./voice-session";
 import { normalizeTranscript } from "@/lib/interview/transcript";
 import { encodeWav16 } from "@/lib/interview/wav";
+import { authFetch } from "@/lib/api/client";
+import { geminiLiveCostUsd, type GeminiLiveAmounts } from "@/lib/ai/pricing";
 
 /**
  * 1対1面接の音声ターン制御。サーバ自動VADの「割り込み(barge-in)」を止め、
@@ -66,33 +68,23 @@ function isVoiceDebug(): boolean {
 }
 
 /**
- * usageMetadata から概算コスト(USD)を出す（簡易・ログ用）。
- * Gemini Live native audio: 入力音声/テキスト $1、出力テキスト $6、出力音声 $20（per 1M tokens）。
- * usageMetadata は累積値のため最新スナップショットをそのまま使う。
+ * 1ターン分の usageMetadata をモダリティごとのトークン数に分ける。
+ * usageMetadata はターンごとの値で、turnComplete の時点の値がそのターンの確定値。
  */
-function estimateGeminiCostUsd(u: UsageMetadata): {
-  usd: number;
-  audioIn: number;
-  textIn: number;
-  audioOut: number;
-  textOut: number;
-} {
-  let audioIn = 0,
-    textIn = 0,
-    audioOut = 0,
-    textOut = 0;
+function amountsOf(u: UsageMetadata): GeminiLiveAmounts {
+  const a: GeminiLiveAmounts = { audioIn: 0, textIn: 0, audioOut: 0, textOut: 0 };
   const isAudio = (m: unknown) => String(m).toUpperCase().includes("AUDIO");
   for (const d of u.promptTokensDetails ?? []) {
-    if (isAudio(d.modality)) audioIn += d.tokenCount ?? 0;
-    else textIn += d.tokenCount ?? 0;
+    if (isAudio(d.modality)) a.audioIn += d.tokenCount ?? 0;
+    else a.textIn += d.tokenCount ?? 0;
   }
   for (const d of u.responseTokensDetails ?? []) {
-    if (isAudio(d.modality)) audioOut += d.tokenCount ?? 0;
-    else textOut += d.tokenCount ?? 0;
+    if (isAudio(d.modality)) a.audioOut += d.tokenCount ?? 0;
+    else a.textOut += d.tokenCount ?? 0;
   }
-  const usd =
-    (audioIn * 1 + textIn * 1 + audioOut * 20 + textOut * 6) / 1_000_000;
-  return { usd, audioIn, textIn, audioOut, textOut };
+  // 思考のトークンはテキスト出力の値段で数える
+  a.textOut += u.thoughtsTokenCount ?? 0;
+  return a;
 }
 
 export interface GeminiLiveSessionOptions extends VoiceSessionCallbacks {
@@ -228,8 +220,13 @@ export class GeminiLiveSession implements InterviewVoiceSession {
   private resumptionHandle: string | null = null;
   private reconnecting = false;
 
-  // コスト計測（最新の累積 usageMetadata）
-  private lastUsage: UsageMetadata | null = null;
+  // 費用の記録: 進行中のターンの使用量と、確定したターンの合計
+  private turnUsage: UsageMetadata | null = null;
+  private usageTotal: GeminiLiveAmounts = { audioIn: 0, textIn: 0, audioOut: 0, textOut: 0 };
+  private readonly usageId =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   constructor(opts: GeminiLiveSessionOptions) {
     this.opts = opts;
@@ -329,8 +326,8 @@ export class GeminiLiveSession implements InterviewVoiceSession {
       type: string;
     });
 
-    // コスト計測用に最新の usageMetadata を保持
-    if (msg.usageMetadata) this.lastUsage = msg.usageMetadata;
+    if (msg.usageMetadata) this.turnUsage = msg.usageMetadata;
+    if (msg.serverContent?.turnComplete) this.settleTurnUsage();
 
     if (isVoiceDebug() && msg.setupComplete) {
       console.info("[GeminiLive][diag] setupComplete (session established)");
@@ -662,6 +659,7 @@ export class GeminiLiveSession implements InterviewVoiceSession {
       return;
     }
     this.reconnecting = true;
+    this.settleTurnUsage();
     try {
       this.session?.close();
     } catch {
@@ -703,17 +701,41 @@ export class GeminiLiveSession implements InterviewVoiceSession {
     );
   }
 
+  /** 進行中のターンの使用量を合計に足し、サーバーへ送る（同じ ID に上書きされる） */
+  private settleTurnUsage(): void {
+    const u = this.turnUsage;
+    if (!u) return;
+    this.turnUsage = null;
+    const a = amountsOf(u);
+    this.usageTotal = {
+      audioIn: this.usageTotal.audioIn + a.audioIn,
+      textIn: this.usageTotal.textIn + a.textIn,
+      audioOut: this.usageTotal.audioOut + a.audioOut,
+      textOut: this.usageTotal.textOut + a.textOut,
+    };
+    if (isVoiceDebug()) {
+      console.info(
+        `[GeminiLive] 概算コスト累計 $${geminiLiveCostUsd(this.usageTotal).toFixed(4)}`,
+        this.usageTotal
+      );
+    }
+    void authFetch("/api/ai-usage/voice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: this.usageId,
+        model: this.opts.model,
+        ...this.usageTotal,
+      }),
+    }).catch(() => {
+      /* 記録の失敗で面接を止めない */
+    });
+  }
+
   close(): void {
     if (this.isClosed) return;
     this.isClosed = true;
-    // 簡易コストログ（このセッション分の概算）
-    if (this.lastUsage) {
-      const c = estimateGeminiCostUsd(this.lastUsage);
-      console.log(
-        `[GeminiLive] 概算コスト $${c.usd.toFixed(4)} ` +
-          `(in audio:${c.audioIn} text:${c.textIn} / out audio:${c.audioOut} text:${c.textOut} tokens)`
-      );
-    }
+    this.settleTurnUsage();
     if (this.outputPollTimer !== null) {
       clearInterval(this.outputPollTimer);
       this.outputPollTimer = null;

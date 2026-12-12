@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logAiConversation } from "@/lib/chat/ai-conversation-log";
 import { requireRole } from "@/lib/api/auth";
+import { createAnthropic } from "@/lib/ai/usage";
 import {
   getExplorerCatalog,
   formatCatalogForPrompt,
@@ -134,8 +135,7 @@ export async function POST(request: NextRequest) {
   const catalogByKey = new Map<string, CatalogEntry>(catalogEntries.map((e) => [e.key, e]));
   const catalogStr = formatCatalogForPrompt(catalogEntries);
 
-  const Anthropic = (await import("@anthropic-ai/sdk")).default;
-  const client = new Anthropic();
+  const client = createAnthropic({ feature: "university-explore", uid });
 
   const messages: Array<{ role: "user" | "assistant"; content: string }> = [];
   if (history) {

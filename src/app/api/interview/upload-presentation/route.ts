@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
+import { recordClaudeUsage } from "@/lib/ai/usage";
 
 // Keynote はスライドを1枚ずつ画像で読むため、既定の実行時間では足りない
 export const maxDuration = 120;
@@ -50,7 +51,7 @@ async function extractFromPdf(buffer: Buffer): Promise<{ text: string; slideCoun
   }
 }
 
-async function extractFromKeynote(buffer: Buffer): Promise<{ text: string; slideCount: number }> {
+async function extractFromKeynote(buffer: Buffer, uid: string): Promise<{ text: string; slideCount: number }> {
   const JSZip = (await import("jszip")).default;
   const zip = await JSZip.loadAsync(buffer);
 
@@ -97,6 +98,7 @@ async function extractFromKeynote(buffer: Buffer): Promise<{ text: string; slide
 
     if (res.ok) {
       const data = await res.json();
+      await recordClaudeUsage({ feature: "interview-presentation", uid }, AI_MODEL_SONNET, data);
       const text = textOf(data);
       if (text.trim()) slides.push(`[スライド${i + 1}]\n${text}`);
     }
@@ -110,7 +112,7 @@ function textOf(data: { content?: { type: string; text?: string }[] }): string {
   return data.content?.find((b) => b.type === "text")?.text ?? "";
 }
 
-async function extractFromImage(base64: string, mediaType: string): Promise<{ text: string; slideCount: number }> {
+async function extractFromImage(base64: string, mediaType: string, uid: string): Promise<{ text: string; slideCount: number }> {
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   if (!anthropicKey) {
     throw new ExtractError("いまは画像を読み取れません。");
@@ -142,6 +144,7 @@ async function extractFromImage(base64: string, mediaType: string): Promise<{ te
   }
 
   const data = await res.json();
+  await recordClaudeUsage({ feature: "interview-presentation", uid }, AI_MODEL_SONNET, data);
   return { text: textOf(data), slideCount: 1 };
 }
 
@@ -171,9 +174,9 @@ export async function POST(request: NextRequest) {
     } else if (ext === "pdf") {
       result = await extractFromPdf(buffer);
     } else if (ext === "key") {
-      result = await extractFromKeynote(buffer);
+      result = await extractFromKeynote(buffer, auth.uid);
     } else if (["png", "jpg", "jpeg"].includes(ext ?? "")) {
-      result = await extractFromImage(fileBase64, mimeType || "image/jpeg");
+      result = await extractFromImage(fileBase64, mimeType || "image/jpeg", auth.uid);
     } else {
       return NextResponse.json(
         { error: "対応していないファイル形式です。PPTX, Keynote, PDF, 画像に対応しています。" },

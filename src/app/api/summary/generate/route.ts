@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import type { Transcription } from "@/lib/types/interview";
 import type { SessionSummary } from "@/lib/types/session";
 import { buildSummaryPrompt } from "@/lib/ai/prompts/summary";
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "lesson-talk-summary", system: true });
     const prompt = buildSummaryPrompt(context);
 
     const transcriptionText = transcription.segments

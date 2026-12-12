@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { recordTranscription, type AiCaller } from "@/lib/ai/usage";
 import { assertSessionAccess } from "@/lib/api/session-auth";
 import type { Session, LessonTranscription } from "@/lib/types/session";
 import { recordingFormatOfPath } from "@/lib/audio/recording-format";
@@ -10,6 +11,7 @@ async function whisperTranscribe(
   audio: Buffer,
   path: string,
   apiKey: string,
+  ai: AiCaller,
   prompt?: string,
 ): Promise<LessonTranscription> {
   const formData = new FormData();
@@ -33,8 +35,14 @@ async function whisperTranscribe(
   const data = (await res.json()) as {
     text?: string;
     language?: string;
+    duration?: number;
     segments?: Array<{ start: number; end: number; text: string }>;
   };
+  await recordTranscription(
+    ai,
+    "whisper-1",
+    data.duration ?? data.segments?.at(-1)?.end ?? 0
+  );
   return {
     fullText: data.text ?? "",
     segments: (data.segments ?? []).map((s) => ({
@@ -168,6 +176,9 @@ export async function POST(
   let teacherTrans: LessonTranscription | undefined = session.transcription;
   let studentTrans: LessonTranscription | undefined = session.studentTranscription;
 
+  const ai: AiCaller = session.studentId
+    ? { feature: "lesson-transcribe", uid: session.studentId }
+    : { feature: "lesson-transcribe", system: true };
   try {
     const { getStorage } = await import("firebase-admin/storage");
     const bucket = getStorage().bucket();
@@ -179,6 +190,7 @@ export async function POST(
         buf,
         session.recordingPath!,
         apiKey,
+        ai,
         prompt,
       );
     }
@@ -189,6 +201,7 @@ export async function POST(
         buf,
         session.studentRecordingPath!,
         apiKey,
+        ai,
         prompt,
       );
     }

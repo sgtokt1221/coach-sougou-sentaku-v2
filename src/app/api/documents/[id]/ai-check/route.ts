@@ -67,11 +67,15 @@ export async function POST(
       );
     }
 
-    const aiLikeness = await checkAiLikeness(content, {
-      documentType: documentTypeLabel(data ?? {}),
-      universityName: data?.universityName ?? "未指定",
-      facultyName: data?.facultyName ?? "未指定",
-    });
+    const aiLikeness = await checkAiLikeness(
+      content,
+      {
+        documentType: documentTypeLabel(data ?? {}),
+        universityName: data?.universityName ?? "未指定",
+        facultyName: data?.facultyName ?? "未指定",
+      },
+      { feature: "document-review", uid: auth.uid }
+    );
 
     await docRef.update({ aiLikeness });
 

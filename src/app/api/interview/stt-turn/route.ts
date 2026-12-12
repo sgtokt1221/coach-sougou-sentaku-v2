@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
 import { buildWhisperPrompt } from "@/lib/interview/whisper-context";
-import { recordAiTrace } from "@/lib/ai/trace";
+import { recordTranscription } from "@/lib/ai/usage";
 
 /**
  * 生徒の発話音声(WAV)を専用STTで文字起こしする軽量ルート。
@@ -68,9 +68,9 @@ export async function POST(request: NextRequest) {
       .join("、");
     const prompt = names ? `${names}、${vocab}` : vocab;
 
-    const blob = new Blob([Buffer.from(audioWavBase64, "base64")], { type: "audio/wav" });
+    const wav = Buffer.from(audioWavBase64, "base64");
+    const blob = new Blob([wav], { type: "audio/wav" });
 
-    const startedAt = Date.now();
     let text = await transcribe(apiKey, blob, PRIMARY_MODEL, prompt);
     let usedModel = PRIMARY_MODEL;
     if (text === null) {
@@ -79,12 +79,14 @@ export async function POST(request: NextRequest) {
       usedModel = FALLBACK_MODEL;
     }
 
-    void recordAiTrace({
-      feature: "interview-stt-turn",
-      model: usedModel,
-      startedAt,
-      ok: text !== null,
-    });
+    if (text !== null) {
+      // 16kHz・モノラル・16bit の WAV（ヘッダー44バイト）
+      await recordTranscription(
+        { feature: "interview-transcribe", uid: auth.uid },
+        usedModel,
+        Math.max(0, wav.length - 44) / 32_000
+      );
+    }
 
     return NextResponse.json({ text: text ?? "" });
   } catch (err) {

@@ -53,6 +53,7 @@ export async function POST(
       documentId: id,
       ownerUid: auth.uid,
       content: typeof body.content === "string" ? body.content : undefined,
+      ai: { feature: "document-review", uid: auth.uid },
     });
 
     return NextResponse.json({ feedback, documentId: id, feedbackAt });

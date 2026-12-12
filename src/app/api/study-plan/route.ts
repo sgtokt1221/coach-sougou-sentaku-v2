@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDb, verifyAuthToken } from "@/lib/firebase/admin";
 import type { StudyPlanTask, StudyPlanResponse } from "@/lib/types/study-plan";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
+import { recordClaudeUsage } from "@/lib/ai/usage";
 
 export async function GET(request: NextRequest) {
   try {
@@ -77,6 +78,7 @@ export async function GET(request: NextRequest) {
       }
 
       const claudeData = await claudeResponse.json();
+      await recordClaudeUsage({ feature: "study-plan", uid: userId }, AI_MODEL_SONNET, claudeData);
       const content = claudeData.content[0]?.text || "";
 
       // JSON部分を抽出

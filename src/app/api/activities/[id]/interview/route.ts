@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
+import { createAnthropic } from "@/lib/ai/usage";
 import { buildActivityInterviewPrompt } from "@/lib/ai/prompts/activity";
 
 interface InterviewRequest {
@@ -31,8 +32,7 @@ export async function POST(
       );
     }
 
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "activity-interview", uid: auth.uid });
 
     const systemPrompt = buildActivityInterviewPrompt();
     const messages: Array<{ role: "user" | "assistant"; content: string }> = [];

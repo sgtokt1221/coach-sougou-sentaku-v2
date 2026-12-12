@@ -16,6 +16,7 @@ import {
   writeTemplateDraft,
 } from "@/lib/documents/draft-generation";
 import { ensureFacultyInfo } from "@/lib/universities/faculty-info-request";
+import { createAnthropic } from "@/lib/ai/usage";
 
 // 生成に加えて字数超過時の圧縮リライトが走るため、既定の実行時間では足りない。
 export const maxDuration = 300;
@@ -88,9 +89,8 @@ export async function POST(request: NextRequest) {
       { universityName: body.universityName, facultyName: body.facultyName }
     );
 
-    const { default: Anthropic } = await import("@anthropic-ai/sdk");
     const result = await writeTemplateDraft(
-      new Anthropic({ apiKey }),
+      createAnthropic({ feature: "document-draft", uid: auth.uid }, { apiKey }),
       material,
       {
         framework,

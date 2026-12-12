@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { requireRole } from "@/lib/api/auth";
+import { createAnthropic } from "@/lib/ai/usage";
 import { adminDb } from "@/lib/firebase/admin";
 import {
   buildStoryCheckPrompt,
@@ -200,7 +200,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const anthropic = new Anthropic();
+    const anthropic = createAnthropic({ feature: "story-check", uid: auth.uid });
     const prompt = buildStoryCheckPrompt(
       universityName,
       facultyName,

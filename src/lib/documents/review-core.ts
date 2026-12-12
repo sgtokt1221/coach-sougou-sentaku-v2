@@ -32,6 +32,7 @@ import { normalizeCustomName, normalizeDocumentQuestion } from "./kind";
 import { judgePair } from "./pair-judge";
 import type { FacultyInfoForPrompt } from "@/lib/ai/prompts/shared";
 import { ensureFacultyInfo } from "@/lib/universities/faculty-info-request";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 
 /**
  * 出願書類のAI添削のコア。
@@ -160,7 +161,7 @@ function applyFillRateGate(
  */
 export async function runDocumentReview(
   input: DocumentReviewInput,
-  client: Anthropic = new Anthropic()
+  client: Anthropic
 ): Promise<{ feedback: DocumentFeedback; telemetry: DocumentReviewTelemetry }> {
   const { content, admissionPolicy } = input;
   const startedAt = Date.now();
@@ -481,6 +482,7 @@ export async function reviewDocumentCore(params: {
   documentId: string;
   ownerUid: string;
   content?: string;
+  ai: AiCaller;
 }): Promise<DocumentReviewResult> {
   const { adminDb } = await import("@/lib/firebase/admin");
   if (!adminDb) throw new DocumentReviewError("サーバー設定エラー", 500);
@@ -555,38 +557,41 @@ export async function reviewDocumentCore(params: {
     throw new DocumentReviewError("APIキーが設定されていません", 503);
   }
 
-  const { feedback } = await runDocumentReview({
-    content,
-    documentType: documentData.type,
-    documentName:
-      documentData.type === "独自書類"
-        ? normalizeCustomName(documentData.customName) || "独自の書類"
-        : undefined,
-    question: normalizeDocumentQuestion(documentData.question) || undefined,
-    universityName: documentData.universityName,
-    facultyName: documentData.facultyName,
-    admissionPolicy,
-    universityResearch:
-      typeof documentData.generation?.universityResearch === "string"
-        ? documentData.generation.universityResearch
-        : undefined,
-    facultyInfo,
-    others,
-    selfAnalysis,
-    activities,
-    targetWordCount: documentData.targetWordCount,
-    previous:
-      documentData.feedback && typeof documentData.feedbackContent === "string"
-        ? {
-            feedback: documentData.feedback as Partial<DocumentFeedback>,
-            feedbackContent: documentData.feedbackContent,
-            feedbackAt:
-              typeof documentData.feedbackAt === "string"
-                ? documentData.feedbackAt
-                : null,
-          }
-        : null,
-  });
+  const { feedback } = await runDocumentReview(
+    {
+      content,
+      documentType: documentData.type,
+      documentName:
+        documentData.type === "独自書類"
+          ? normalizeCustomName(documentData.customName) || "独自の書類"
+          : undefined,
+      question: normalizeDocumentQuestion(documentData.question) || undefined,
+      universityName: documentData.universityName,
+      facultyName: documentData.facultyName,
+      admissionPolicy,
+      universityResearch:
+        typeof documentData.generation?.universityResearch === "string"
+          ? documentData.generation.universityResearch
+          : undefined,
+      facultyInfo,
+      others,
+      selfAnalysis,
+      activities,
+      targetWordCount: documentData.targetWordCount,
+      previous:
+        documentData.feedback && typeof documentData.feedbackContent === "string"
+          ? {
+              feedback: documentData.feedback as Partial<DocumentFeedback>,
+              feedbackContent: documentData.feedbackContent,
+              feedbackAt:
+                typeof documentData.feedbackAt === "string"
+                  ? documentData.feedbackAt
+                  : null,
+            }
+          : null,
+    },
+    createAnthropic(params.ai)
+  );
 
   /**
    * 添削結果を保存する。どの本文に対する評価かが分からないと後から読めない

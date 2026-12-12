@@ -1,5 +1,5 @@
 import { documentTypeLabel } from "./kind";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { prepareAdmissionPolicy } from "@/lib/ai/admission-policy";
@@ -51,6 +51,7 @@ const SYSTEM_PROMPT = `あなたは総合型選抜の面接官です。受験生
 
 export async function generateDocumentInterviewQuestions(params: {
   documentId: string;
+  ai: AiCaller;
 }): Promise<DocumentInterviewQuestion[]> {
   const { adminDb } = await import("@/lib/firebase/admin");
   if (!adminDb) throw new DocumentReviewError("サーバー設定エラー", 500);
@@ -82,7 +83,7 @@ export async function generateDocumentInterviewQuestions(params: {
   }
 
   const model = selectDocumentModel(data.type);
-  const response = await new Anthropic().messages
+  const response = await createAnthropic(params.ai).messages
     .parse({
       model,
       max_tokens: 6000,

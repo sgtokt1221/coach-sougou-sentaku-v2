@@ -7,6 +7,7 @@ import { extractJsonObject } from "@/lib/ai/extract-json";
 import type { Session, LessonDebrief, SessionSummary } from "@/lib/types/session";
 import { generateSessionSummary } from "@/lib/ai/generate-session-summary";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
+import { createAnthropic } from "@/lib/ai/usage";
 import { formatBoardDigest } from "@/lib/sessions/board-digest";
 import { loadBoardDigest } from "@/lib/sessions/board-digest-store";
 
@@ -75,6 +76,7 @@ export async function POST(
     ...(board ? { board } : {}),
   });
 
+  const studentUid = session.studentId || null;
   const keepTeacherSummary = session.summary?.source === "teacher";
   const summaryPromise: Promise<SessionSummary | null> = keepTeacherSummary
     ? Promise.resolve(null)
@@ -83,7 +85,9 @@ export async function POST(
         board,
         notes: session.notes,
         type: session.type,
-      }).catch((err) => {
+      }, studentUid
+        ? { feature: "lesson-summary", uid: studentUid }
+        : { feature: "lesson-summary", system: true }).catch((err) => {
         console.error("[extract-reflection] summary failed:", err);
         return null;
       });
@@ -94,8 +98,11 @@ export async function POST(
     newWeaknessAreas?: string[];
   } | null = null;
   try {
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic(
+      studentUid
+        ? { feature: "lesson-reflection", uid: studentUid }
+        : { feature: "lesson-reflection", system: true },
+    );
     const resp = await client.messages.create({
       model: AI_MODEL_SONNET,
       max_tokens: 1200,

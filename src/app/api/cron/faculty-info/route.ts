@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createAnthropic } from "@/lib/ai/usage";
 
 export const maxDuration = 300;
 
@@ -26,13 +27,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "universityId, facultyId は必須です" }, { status: 200 });
   }
   try {
-    const { default: Anthropic } = await import("@anthropic-ai/sdk");
     const { runFacultyInfoJob } = await import("@/lib/universities/faculty-info-research");
     const outcome = await runFacultyInfoJob(
       adminDb,
       body.universityId,
       body.facultyId,
-      new Anthropic({ apiKey })
+      createAnthropic({ feature: "faculty-info", system: true }, { apiKey })
     );
     return NextResponse.json({ outcome });
   } catch (err) {

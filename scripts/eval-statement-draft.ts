@@ -25,6 +25,9 @@ import { runDocumentReview } from "@/lib/documents/review-core";
 import { documentScoreLayout, documentTotal } from "@/lib/documents/score-axes";
 import type { ActivityContext } from "@/lib/documents/student-context";
 import type { FacultyInfoForPrompt } from "@/lib/ai/prompts/shared";
+import { createAnthropic } from "@/lib/ai/usage";
+
+process.env.AI_USAGE_SCOPE ??= "eval";
 
 function opt(name: string): string | undefined {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
@@ -539,7 +542,7 @@ async function runSet(client: Anthropic, p: Profile, rep: number): Promise<void>
 async function main(): Promise<void> {
   if (SUMMARIZE) return summarize();
   mkdirSync(`${OUT}/traces`, { recursive: true });
-  const client = new Anthropic();
+  const client = createAnthropic({ feature: "document-draft", system: true });
   if (SET) {
     await Promise.all(
       PROFILES.flatMap((p) => Array.from({ length: REPS }, (_, rep) => ({ p, rep }))).map(({ p, rep }) =>

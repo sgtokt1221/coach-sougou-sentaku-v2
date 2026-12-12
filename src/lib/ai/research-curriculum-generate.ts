@@ -1,5 +1,5 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { adminDb } from "@/lib/firebase/admin";
+import { createAnthropic } from "@/lib/ai/usage";
 import { loadResearchSelfContext } from "@/lib/ai/research-context";
 import {
   buildCurriculumGeneratePrompt,
@@ -50,7 +50,7 @@ export async function generateAndSaveCurriculum(args: {
   if (!apiKey) {
     generated = buildMockCurriculumUnits(unitCount, theme || domain);
   } else {
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "research", uid: studentUid });
     const resp = await client.messages.create({
       model: "claude-sonnet-4-6",
       max_tokens: 4000,

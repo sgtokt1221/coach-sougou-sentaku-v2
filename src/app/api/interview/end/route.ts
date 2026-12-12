@@ -26,6 +26,7 @@ import {
 import { loadStatementForInterview } from "@/lib/interview/statement-context";
 import { judgeDocumentDefense } from "@/lib/interview/document-defense-judge";
 import { AI_PROMPT_VERSIONS } from "@/lib/ai/prompt-versions";
+import { createAnthropic } from "@/lib/ai/usage";
 import type { DocumentDefense } from "@/lib/types/interview";
 
 export const maxDuration = 120;
@@ -311,15 +312,15 @@ export async function POST(request: NextRequest) {
         (sessionMode || mode) === "individual" &&
         process.env.ANTHROPIC_API_KEY
       ) {
-        const { default: Anthropic } = await import("@anthropic-ai/sdk");
         documentDefensePromise = judgeDocumentDefense({
-          client: new Anthropic(),
+          client: createAnthropic({ feature: "interview-score", uid: userId }),
           statementSnapshot: sessionStatementSnapshot,
           messages: scoringMessages,
         });
       }
 
       const coreResult = await scoreInterviewCore({
+        ai: { feature: "interview-score", uid: userId },
         messages: scoringMessages,
         universityName,
         facultyName,

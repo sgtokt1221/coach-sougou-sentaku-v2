@@ -1,5 +1,5 @@
 // src/app/api/essay/logic-drill/evaluate/route.ts
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
 import { buildLogicDrillPrompt } from "@/lib/ai/prompts/logic-drill";
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "ANTHROPIC_API_KEYが設定されていません" }, { status: 503 });
   }
 
-  const client = new Anthropic();
+  const client = createAnthropic({ feature: "logic-drill", uid });
   const prompt = buildLogicDrillPrompt(item, answer);
   const response = await client.messages.create({
     model: "claude-sonnet-4-20250514",

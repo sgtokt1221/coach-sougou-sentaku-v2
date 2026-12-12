@@ -77,6 +77,7 @@ export async function POST(
     const { feedback, feedbackAt, feedbackContent } = await reviewDocumentCore({
       documentId: docId,
       ownerUid: studentId,
+      ai: { feature: "document-review", uid: studentId },
     });
 
     return NextResponse.json({

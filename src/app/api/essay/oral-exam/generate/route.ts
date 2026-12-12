@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { requireRole } from "@/lib/api/auth";
 import { buildOralExamQuestionPrompt } from "@/lib/ai/prompts/oral-exam-question";
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "oral-exam", uid });
     const response = await client.messages.parse({
       model: AI_MODEL_REVIEW,
       max_tokens: 4000,

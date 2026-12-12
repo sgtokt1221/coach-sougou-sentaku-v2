@@ -1,8 +1,8 @@
 import { documentTypeLabel } from "@/lib/documents/kind";
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 import { requireFeature } from "@/lib/api/subscription";
 import { requireRole } from "@/lib/api/auth";
+import { createAnthropic } from "@/lib/ai/usage";
 import { adminDb } from "@/lib/firebase/admin";
 import { buildDocumentRewritePrompt } from "@/lib/ai/prompts/document-rewrite";
 import {
@@ -119,7 +119,7 @@ export async function POST(
       auth.uid
     );
 
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "document-rewrite", uid: auth.uid });
     const instructionCharLimit = extractCharLimit(instruction);
     const systemPrompt = buildDocumentRewritePrompt({
       instructionCharLimit,

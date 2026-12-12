@@ -1,4 +1,5 @@
 import type { Timestamp } from "firebase-admin/firestore";
+import type { AiCaller } from "@/lib/ai/usage";
 
 /** 原稿用紙のマス1つの認識結果 */
 export interface OcrCell {
@@ -49,7 +50,7 @@ export interface OcrEngine {
   id: OcrEngineId;
   model: string;
   promptVersion: string;
-  run(input: { base64: string; template: TemplateInfo }): Promise<OcrEngineResult>;
+  run(input: { base64: string; template: TemplateInfo; ai: AiCaller }): Promise<OcrEngineResult>;
 }
 
 /** Firestore に保存する1レコード分（engines は結果＋メタ） */

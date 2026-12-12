@@ -56,6 +56,8 @@ import {
   type Expectation,
 } from "./eval/essay-review-cases";
 
+process.env.AI_USAGE_SCOPE ??= "eval";
+
 // ---------------------------------------------------------------------------
 // 引数
 // ---------------------------------------------------------------------------
@@ -484,7 +486,7 @@ async function runAll() {
       const { c, rep } = todo[next++];
       try {
         const out = await withTimeout(
-          reviewEssayCore(c.input),
+          reviewEssayCore({ ...c.input, ai: { feature: "essay-review", system: true } }),
           CASE_TIMEOUT_MS
         );
         // 別モデルの点を混ぜない（要求したモデルと応答のモデルが違えば失敗扱い）

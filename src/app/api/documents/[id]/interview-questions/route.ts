@@ -45,6 +45,7 @@ export async function POST(
 
     const questions = await generateDocumentInterviewQuestions({
       documentId: id,
+      ai: { feature: "interview-questions", uid: auth.uid },
     });
     return NextResponse.json({ questions });
   } catch (error) {

@@ -171,7 +171,10 @@ async function takeLock(db: Firestore, runId: string): Promise<boolean> {
 }
 
 async function rescoreOne(db: Firestore, uid: string, x: PasserEssay): Promise<void> {
-  const out = await reviewEssayCore(await reviewInputOf(x.e, "（過去の弱点なし）"));
+  const out = await reviewEssayCore({
+    ...(await reviewInputOf(x.e, "（過去の弱点なし）")),
+    ai: { feature: "passer-benchmark", system: true },
+  });
   const scored: Scored = {
     at: x.at,
     total: out.scores.total,

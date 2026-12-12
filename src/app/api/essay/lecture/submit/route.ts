@@ -172,6 +172,7 @@ export async function POST(request: NextRequest) {
     let sentenceCheck: SentenceCheckResult | null = null;
     try {
       const coreResult = await reviewEssayCore({
+        ai: { feature: "essay-review", uid },
         ocrText: answerText,
         // 採点には実際の設問を渡す。保存する topic（講座名）を渡すと、
         // 主題ずれの判定が講座名と答案を比べてしまう

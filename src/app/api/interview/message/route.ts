@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/api/auth";
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import {
   buildIndividualTimeCue,
   buildInterviewSystemPrompt,
@@ -106,7 +107,7 @@ export async function POST(request: NextRequest) {
 
     const effectiveMode = mode ?? sessionData?.mode ?? "individual";
 
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "interview-message", uid: auth.uid });
 
     // ai→assistant, student→user に変換
     const claudeMessages: Anthropic.MessageParam[] = messages.map((m) => ({

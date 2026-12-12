@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import type { OcrEngine, OcrEngineResult } from "@/lib/types/ocr";
 
 export const CLAUDE_PLAIN_PROMPT_VERSION = "plain-v1";
@@ -8,10 +8,10 @@ export const claudePlainEngine: OcrEngine = {
   id: "claude-plain",
   model: "claude-sonnet-4-6",
   promptVersion: CLAUDE_PLAIN_PROMPT_VERSION,
-  async run({ base64 }): Promise<OcrEngineResult> {
+  async run({ base64, ai }): Promise<OcrEngineResult> {
     const start = Date.now();
     try {
-      const client = new Anthropic();
+      const client = createAnthropic(ai);
       const response = await client.messages.create({
         model: "claude-sonnet-4-6",
         max_tokens: 4096,

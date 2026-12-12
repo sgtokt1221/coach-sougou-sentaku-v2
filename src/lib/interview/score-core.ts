@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { InterviewScoreOutputSchema } from "@/lib/ai/schemas/interview-score";
 import { AI_MODEL_REVIEW, AI_PROMPT_VERSIONS } from "@/lib/ai/prompt-versions";
@@ -30,6 +30,7 @@ import { MODE_TOTAL } from "@/lib/interview/axis-layout";
  */
 
 export interface InterviewScoreCoreInput {
+  ai: AiCaller;
   messages: InterviewMessage[];
   universityName: string;
   facultyName: string;
@@ -98,7 +99,7 @@ export async function scoreInterviewCore(
     throw new Error("ANTHROPIC_API_KEY が設定されていません");
   }
 
-  const client = new Anthropic();
+  const client = createAnthropic(input.ai);
 
   // 会話をテキスト形式に変換
   const conversationText = input.messages

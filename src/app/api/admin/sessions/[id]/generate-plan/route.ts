@@ -16,6 +16,7 @@ import {
 } from "@/lib/ai/prompts/lesson-plan";
 import { buildPracticeQuestionsPrompt } from "@/lib/ai/prompts/practice-questions";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
+import { createAnthropic } from "@/lib/ai/usage";
 import {
   computeThisWeekWeakItems,
   extractInterviewAssistantQuestions,
@@ -312,8 +313,7 @@ export async function POST(
 
   let rawText = "";
   try {
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "lesson-plan", uid: studentId });
     const resp = await client.messages.create({
       model: AI_MODEL_SONNET,
       max_tokens: 2000,
@@ -433,8 +433,7 @@ export async function POST(
       pastEssayTopics,
       studentContext,
     });
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic();
+    const client = createAnthropic({ feature: "lesson-plan", uid: studentId });
     const pqResp = await client.messages.create({
       // 生徒がそのまま解く練習問題を作る。8000トークン規模の長文生成で、
       // 出題文の質がそのまま指導の質になるため上位モデルを使う。

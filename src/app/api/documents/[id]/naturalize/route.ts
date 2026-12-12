@@ -1,10 +1,10 @@
 import { documentTypeLabel } from "@/lib/documents/kind";
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { adminDb } from "@/lib/firebase/admin";
 import { requireFeature } from "@/lib/api/subscription";
 import { requireRole } from "@/lib/api/auth";
+import { createAnthropic } from "@/lib/ai/usage";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
 import { buildDocumentNaturalizePrompt } from "@/lib/ai/prompts/document-naturalize";
 import { DocumentNaturalizeOutputSchema } from "@/lib/ai/schemas/document-naturalize";
@@ -69,7 +69,7 @@ export async function POST(
     style,
     findings: before,
   });
-  const client = new Anthropic();
+  const client = createAnthropic({ feature: "document-naturalize", uid: auth.uid });
 
   async function run(extra?: string) {
     const response = await client.messages.parse({

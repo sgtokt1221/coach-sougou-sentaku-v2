@@ -11,7 +11,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import { getEnrichedPastQuestionById, needsSourceText } from "@/data/essay-past-questions";
 import {
   SOURCE_TEXT_SYSTEM_PROMPT,
@@ -107,7 +107,10 @@ export async function GET(
 
   let generated: string;
   try {
-    const anthropic = new Anthropic({ apiKey });
+    const anthropic = createAnthropic(
+      { feature: "past-question-source", system: true },
+      { apiKey },
+    );
     const completion = await anthropic.messages.create({
       model: MODEL_ID,
       max_tokens: 2000,

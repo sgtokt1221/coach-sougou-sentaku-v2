@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "@/lib/ai/usage";
 import type { OcrEngine, OcrEngineResult, OcrCell } from "@/lib/types/ocr";
 import { flattenCells } from "@/lib/ocr/text";
 
@@ -9,10 +9,10 @@ export const claudeGridEngine: OcrEngine = {
   id: "claude-grid",
   model: "claude-sonnet-4-6",
   promptVersion: CLAUDE_GRID_PROMPT_VERSION,
-  async run({ base64, template }): Promise<OcrEngineResult> {
+  async run({ base64, template, ai }): Promise<OcrEngineResult> {
     const start = Date.now();
     try {
-      const client = new Anthropic();
+      const client = createAnthropic(ai);
       const rows = template.rows ?? 20;
       const cols = template.cols ?? 20;
       const response = await client.messages.create({

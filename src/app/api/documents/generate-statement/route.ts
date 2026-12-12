@@ -20,6 +20,7 @@ import {
   writeStatementDraft,
 } from "@/lib/documents/draft-generation";
 import { ensureFacultyInfo } from "@/lib/universities/faculty-info-request";
+import { createAnthropic } from "@/lib/ai/usage";
 
 // 生成(40-50秒)に加えて字数超過時の圧縮リライトが走るため、60秒では打ち切られる。
 export const maxDuration = 300;
@@ -127,9 +128,8 @@ export async function POST(request: NextRequest) {
         { status: 503 }
       );
     }
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
     const result = await writeStatementDraft(
-      new Anthropic({ apiKey }),
+      createAnthropic({ feature: "document-draft", uid: auth.uid }, { apiKey }),
       material,
       {
         targetWordCount: body.targetWordCount || 800,

@@ -12,6 +12,7 @@ import {
   Database,
   Bell,
   BarChart3,
+  Coins,
   TrendingUp,
   CalendarCheck,
   ClipboardList,
@@ -196,6 +197,7 @@ const superadminNavGroups: NavGroup[] = [
       { label: "合格者答案", href: "/admin/passers", icon: Trophy },
       { label: "担当分析", href: "/admin/analytics", icon: BarChart3 },
       { label: "全体分析", href: "/superadmin/analytics", icon: BarChart3 },
+      { label: "AIの費用", href: "/superadmin/ai-costs", icon: Coins },
     ],
   },
   // 管理者ダッシュボードへの導線（Admin View）は廃止した。
