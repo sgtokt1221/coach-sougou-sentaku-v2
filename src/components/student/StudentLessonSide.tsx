@@ -143,7 +143,10 @@ export function StudentLessonSide({
 
   return (
     <aside className="bg-card flex min-h-0 flex-col overflow-hidden rounded-2xl md:sticky md:top-4 md:max-h-[calc(100dvh-2rem)]">
-      <div role="tablist" className="bg-muted/70 grid grid-cols-3 gap-1 p-1.5 lg:flex">
+      <div
+        role="tablist"
+        className="bg-muted/70 grid grid-cols-3 gap-1 p-1.5 lg:flex"
+      >
         {tabs.map((t) => (
           <button
             key={t}
@@ -192,28 +195,23 @@ function UniversitiesTab({
 }: {
   universities: ResolvedUniversity[];
 }) {
-  const [first, ...rest] = universities;
+  // 志望校ごとに、アドミッションポリシーを省かず全文出す
   return (
     <div className="space-y-2">
-      <div className="bg-muted/60 space-y-2 rounded-xl p-3.5">
-        <div className="font-bold">
-          {first.universityName} {first.facultyName}
-        </div>
-        {first.admissionPolicy && (
-          <div className="bg-card rounded-lg p-3 text-sm leading-relaxed">
-            <div className="mb-0.5 font-bold">アドミッションポリシー</div>
-            <p className="line-clamp-[8] whitespace-pre-wrap">
-              {first.admissionPolicy}
-            </p>
-          </div>
-        )}
-      </div>
-      {rest.map((u) => (
+      {universities.map((u) => (
         <div
           key={`${u.universityId}:${u.facultyId}`}
-          className="bg-muted/60 flex min-h-12 items-center rounded-xl px-3.5 font-bold"
+          className="bg-muted/60 space-y-2 rounded-xl p-3.5"
         >
-          {u.universityName} {u.facultyName}
+          <div className="font-bold">
+            {u.universityName} {u.facultyName}
+          </div>
+          {u.admissionPolicy && (
+            <div className="bg-card rounded-lg p-3 text-sm leading-relaxed">
+              <div className="mb-0.5 font-bold">アドミッションポリシー</div>
+              <p className="whitespace-pre-wrap">{u.admissionPolicy}</p>
+            </div>
+          )}
         </div>
       ))}
     </div>
