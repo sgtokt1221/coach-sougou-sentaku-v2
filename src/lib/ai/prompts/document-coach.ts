@@ -187,7 +187,14 @@ ${JSON.stringify(referenceData)}
  */
 function buildCoachSetRule(set: DocumentCoachContext["submissionSet"]): string {
   const others = (set?.others ?? []).filter((o) => o.content.trim());
-  if (!set || others.length === 0) return "";
+  if (!set || others.length === 0) {
+    // 無いことを知らせないと「手元にないので断言できない」とぼかし、別の話にすり替える
+    return `## 同じ学部に出すほかの書類
+- 同じ大学・学部に提出予定のほかの書類はありません（あっても本文が短すぎるものは除いています）。
+- もう一通との重なりを聞かれたら、そう答えたうえで、その書類を同じ大学・学部で「提出予定」にすると、このコーチと添削がその書類と見比べられるようになることを伝えます。推測で答えません。
+
+`;
+  }
   const perDoc = Math.min(4000, Math.floor(9000 / others.length));
   const docs = others
     .map(

@@ -258,10 +258,7 @@ export async function POST(request: NextRequest) {
     selfAnalysis,
     activities,
     savedVersions,
-    submissionSet:
-      ownDoc && submissionSet.length > 0
-        ? { own: ownDoc, others: submissionSet }
-        : undefined,
+    submissionSet: ownDoc ? { own: ownDoc, others: submissionSet } : undefined,
     turnCount,
   });
 
