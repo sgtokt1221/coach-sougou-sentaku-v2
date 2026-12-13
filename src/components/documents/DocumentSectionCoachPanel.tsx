@@ -10,7 +10,10 @@ import {
   Target,
   Sprout,
   Wand2,
+  FileText,
 } from "lucide-react";
+import Link from "next/link";
+import { useAuthSWR } from "@/lib/api/swr";
 import { Button } from "@/components/ui/button";
 import { MobileSlideOverPanel } from "@/components/shared/MobileSlideOverPanel";
 import { authFetch } from "@/lib/api/client";
@@ -55,6 +58,14 @@ const TAB_DEFS = [
   { id: "ap", label: "AP", Icon: Target },
   { id: "self", label: "自己分析", Icon: Sprout },
 ] as const;
+
+/** 同じ大学・学部に出す、ほかの提出予定の書類（/api/documents/[id]/companions） */
+interface CompanionDoc {
+  id: string;
+  name: string;
+  title: string;
+  content: string;
+}
 
 export interface FocusedSection {
   id: string;
@@ -149,7 +160,19 @@ function PanelBody({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // 参照タブ。コーチ(対話) / AP / 自己分析 を小論文添削コーチと同様に切り替える
-  const [activeTab, setActiveTab] = useState<"coach" | "ap" | "self">("coach");
+  /** コーチ / AP / 自己分析、またはつながっている書類の id */
+  const [activeTab, setActiveTab] = useState<string>("coach");
+  const { data: companionData } = useAuthSWR<{ documents: CompanionDoc[] }>(
+    docId ? `/api/documents/${docId}/companions` : null
+  );
+  const companions = companionData?.documents ?? [];
+  const tabs = [
+    ...TAB_DEFS,
+    ...companions.map((c) => ({ id: c.id, label: c.name, Icon: FileText })),
+  ];
+  // 開いていた書類が提出予定から外れたら、コーチに戻す
+  const currentTab = tabs.some((t) => t.id === activeTab) ? activeTab : "coach";
+  const companion = companions.find((c) => c.id === currentTab) ?? null;
   const [restoredKeys, setRestoredKeys] = useState<Set<string>>(new Set());
   // セクションごとの最新の振り込み候補 (AI が直前ターンで返したもの)
   const [suggestions, setSuggestions] = useState<Record<string, string>>({});
@@ -385,32 +408,46 @@ function PanelBody({
       <CoachHeader />
 
       {/* 参照タブ: コーチ / AP / 自己分析（小論文添削コーチと同様に切り替え） */}
-      <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1.5">
-        {TAB_DEFS.map(({ id, label, Icon }) => (
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2 py-1.5">
+        {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => setActiveTab(id)}
-            className={`flex flex-1 cursor-pointer items-center justify-center gap-1 rounded px-2 py-1.5 text-xs font-medium transition-colors ${
-              activeTab === id
+            className={`flex flex-1 shrink-0 cursor-pointer items-center justify-center gap-1 rounded px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+              currentTab === id
                 ? "bg-teal-500 text-white shadow-sm"
                 : "text-muted-foreground hover:bg-muted"
             }`}
           >
-            <Icon className="size-3.5" />
-            <span className="truncate">{label}</span>
+            <Icon className="size-3.5 shrink-0" />
+            <span>{label}</span>
           </button>
         ))}
       </div>
 
       {/* AP タブ */}
-      {activeTab === "ap" && (
+      {currentTab === "ap" && (
         <div className="min-h-0 flex-1 overflow-hidden">
           <APReference universityId={universityId} facultyId={facultyId} />
         </div>
       )}
+      {/* つながっている書類のタブ（読むだけ。題名からその書類へ移れる） */}
+      {companion && (
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+          <Link
+            href={`/student/documents/${companion.id}`}
+            className="text-primary block text-sm font-semibold hover:underline"
+          >
+            {companion.title}
+          </Link>
+          <p className="text-sm leading-7 whitespace-pre-wrap">
+            {companion.content}
+          </p>
+        </div>
+      )}
       {/* 自己分析タブ */}
-      {activeTab === "self" && (
+      {currentTab === "self" && (
         <div className="min-h-0 flex-1 overflow-hidden">
           <SelfAnalysisReference />
         </div>
@@ -420,7 +457,7 @@ function PanelBody({
       <div
         ref={scrollRef}
         className={`flex-1 space-y-3 overflow-y-auto px-3 py-3 ${
-          activeTab === "coach" ? "" : "hidden"
+          currentTab === "coach" ? "" : "hidden"
         }`}
       >
         {!focusedSection && (
@@ -541,7 +578,7 @@ function PanelBody({
       {/* 入力エリア（コーチタブのみ表示。送信欄は常に最下部固定） */}
       <div
         className={`shrink-0 border-t p-3 ${
-          activeTab === "coach" ? "" : "hidden"
+          currentTab === "coach" ? "" : "hidden"
         }`}
       >
         <CoachComposer
