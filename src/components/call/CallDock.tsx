@@ -183,9 +183,10 @@ function DockLessonKeeper({
 }
 
 function readCorner(): Corner {
-  if (typeof window === "undefined") return "tr";
+  // 既定は右下。右上は授業の画面の「授業を開始」「通話を始める」に重なる
+  if (typeof window === "undefined") return "br";
   const v = window.localStorage.getItem(CORNER_KEY);
-  return v === "tl" || v === "tr" || v === "bl" || v === "br" ? v : "tr";
+  return v === "tl" || v === "tr" || v === "bl" || v === "br" ? v : "br";
 }
 
 function CallDockFrame({
@@ -312,7 +313,8 @@ function CallDockFrame({
       className={cn(
         // z-45: 下の帯（z-40）より上、ダイアログ（z-50）・着信（z-70）より下
         "fixed z-[45] overflow-hidden bg-black text-white shadow-2xl",
-        "[--dock-bottom-gap:6rem] lg:[--dock-bottom-gap:1rem]",
+        // 下の隅は、スマホは下のメニュー、PC は右下の AI コーチの丸より上に置く
+        "[--dock-bottom-gap:6rem] lg:[--dock-bottom-gap:9rem]",
         mode === "full" && "inset-0",
         mode === "mini" &&
           "h-(--dock-h) w-44 touch-none rounded-2xl [--dock-h:8rem] sm:w-64 sm:[--dock-h:11rem] [&_.lk-chat]:hidden [&_.lk-control-bar]:hidden [&_.lk-start-audio-button]:!absolute",

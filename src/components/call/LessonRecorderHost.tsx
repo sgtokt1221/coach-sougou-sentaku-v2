@@ -95,7 +95,9 @@ export function LessonRecorderProvider({ children }: { children: ReactNode }) {
 
   const claim = useCallback((c: LessonRecorderClaim) => {
     const key = keyOf(c.role, c.sessionId);
-    pageCallbacks.current[key] = c.onSessionUpdate;
+    // 授業の受け手（授業の画面）だけが受け手を置く。小窓の通話は受け手を持たないので上書きしない
+    const cb = c.onSessionUpdate;
+    if (cb) pageCallbacks.current[key] = cb;
     setEntries((prev) => {
       const cur = prev[key];
       return {
@@ -104,7 +106,10 @@ export function LessonRecorderProvider({ children }: { children: ReactNode }) {
           ? {
               ...cur,
               claims: cur.claims + 1,
-              session: c.session ?? cur.session,
+              // 受け手を持つ画面の授業を正とし、持たない側（小窓）は空のときだけ入れる
+              session: cb
+                ? (c.session ?? cur.session)
+                : (cur.session ?? c.session),
               allowStart: c.allowStart ?? cur.allowStart,
               teacherName: c.teacherName ?? cur.teacherName,
             }
@@ -122,7 +127,8 @@ export function LessonRecorderProvider({ children }: { children: ReactNode }) {
       };
     });
     return () => {
-      pageCallbacks.current[key] = undefined;
+      if (cb && pageCallbacks.current[key] === cb)
+        pageCallbacks.current[key] = undefined;
       setEntries((prev) => {
         const cur = prev[key];
         return cur
@@ -134,12 +140,14 @@ export function LessonRecorderProvider({ children }: { children: ReactNode }) {
 
   const update = useCallback((c: LessonRecorderClaim) => {
     const key = keyOf(c.role, c.sessionId);
-    pageCallbacks.current[key] = c.onSessionUpdate;
+    if (c.onSessionUpdate) pageCallbacks.current[key] = c.onSessionUpdate;
+    // 受け手を持たない側（小窓）は、授業の画面が開いている間は授業を書き換えない
+    const mayWriteSession = !!c.onSessionUpdate || !pageCallbacks.current[key];
     setEntries((prev) => {
       const cur = prev[key];
       if (!cur) return prev;
       const next = {
-        session: c.session ?? cur.session,
+        session: mayWriteSession ? (c.session ?? cur.session) : cur.session,
         allowStart: c.allowStart ?? cur.allowStart,
         teacherName: c.teacherName ?? cur.teacherName,
       };
