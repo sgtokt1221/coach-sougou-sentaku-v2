@@ -38,7 +38,9 @@ export function CoachIntro({
 }) {
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-5 px-4 py-8 text-center">
-      <span aria-hidden="true" className="coach-orb coach-orb-halo size-28" />
+      <span aria-hidden="true" className="coach-orb coach-orb-halo size-28">
+        <span className="coach-orb-swirl" />
+      </span>
       <p className="max-w-xs text-base leading-relaxed font-bold whitespace-pre-wrap">
         {question}
       </p>
@@ -124,6 +126,7 @@ export function CoachComposer({
             sending ? "coach-orb-busy" : !canSend && "coach-orb-rest"
           )}
         >
+          <span aria-hidden="true" className="coach-orb-swirl" />
           {!sending && <ArrowUp className="size-5" strokeWidth={2.4} />}
         </button>
       ) : (
