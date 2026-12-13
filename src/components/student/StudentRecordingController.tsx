@@ -10,6 +10,8 @@ import { StudentRecordingBanner } from "./StudentRecordingBanner";
 interface Props {
   sessionId: string;
   teacherName?: string;
+  /** 録音中・送信中か（この間は画面を離れても部品を外さない。LessonRecorderHost が使う） */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 type Phase = "idle" | "prompted" | "recording" | "uploading" | "done" | "error" | "skipped";
@@ -21,12 +23,20 @@ type Phase = "idle" | "prompted" | "recording" | "uploading" | "done" | "error" 
  * - 参加承認で MediaRecorder 起動 + join-recording API
  * - stopRequestedAt を検知したら自動停止 + アップロード
  */
-export function StudentRecordingController({ sessionId, teacherName }: Props) {
+export function StudentRecordingController({
+  sessionId,
+  teacherName,
+  onBusyChange,
+}: Props) {
   const session = useSessionStudentView(sessionId);
   const recorder = useSessionRecorder({ acquireOnMount: false });
   const [phase, setPhase] = useState<Phase>("idle");
   const [errorMessage, setErrorMessage] = useState<string>();
   const hasHandledStopRef = useRef(false);
+  const busy = phase === "recording" || phase === "uploading";
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
   const isUnmountedRef = useRef(false);
 
   useEffect(() => {

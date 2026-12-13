@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { LiveKitRoom, VideoConference } from "@livekit/components-react";
 import "@livekit/components-styles";
 import { Button } from "@/components/ui/button";
@@ -34,12 +33,14 @@ export function CallRoom({
   call,
   isHost,
   viewerUid,
+  onClose,
 }: {
   call: CallView;
   isHost: boolean;
   viewerUid?: string;
+  /** 通話の小窓を閉じる（終わった・つながらないとき） */
+  onClose: () => void;
 }) {
-  const router = useRouter();
   /**
    * 録画の同意要求と録画中の表示は、通話中に相手側から降ってくる。
    * 入室時に一度読んだ call だけでは追えないので実時間で購読する。
@@ -111,7 +112,7 @@ export function CallRoom({
 
   if (ended) {
     // 録画の書き出しは通話が終わってから進むので、購読中の最新を渡す
-    return <CallEnded call={current} />;
+    return <CallEnded call={current} onClose={onClose} />;
   }
 
   if (phase === "error") {
@@ -119,8 +120,8 @@ export function CallRoom({
       <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
         <p className="text-sm font-medium">{message}</p>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => router.back()}>
-            戻る
+          <Button variant="outline" className="text-foreground" onClick={onClose}>
+            閉じる
           </Button>
           <Button
             onClick={() => {

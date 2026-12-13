@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallDock } from "@/components/call/CallDock";
 import { Loader2, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,6 @@ export function StartCallButton({
   sessionId,
   label = "通話",
   compact = false,
-  newTab = false,
   className,
 }: {
   participantUids: string[];
@@ -29,14 +28,9 @@ export function StartCallButton({
   label?: string;
   /** アイコンだけの小さいボタンにする（入力欄の並びに置くとき） */
   compact?: boolean;
-  /**
-   * 通話を新しいタブで開く。セッション画面では録音を続けたまま通話するのに使う
-   * （同じタブで移ると、録音中の画面が閉じて録音が黙って消える）
-   */
-  newTab?: boolean;
   className?: string;
 }) {
-  const router = useRouter();
+  const { openCall } = useCallDock();
   const [busy, setBusy] = useState(false);
 
   // 鍵が入っていない環境ではボタン自体を出さない
@@ -44,8 +38,6 @@ export function StartCallButton({
 
   async function start() {
     setBusy(true);
-    // ポップアップとして止められないよう、押した瞬間にタブを開いておき、行き先はあとで入れる
-    const tab = newTab ? window.open("", "_blank") : null;
     try {
       const res = await authFetch("/api/calls", {
         method: "POST",
@@ -57,15 +49,13 @@ export function StartCallButton({
       });
       const data = await res.json();
       if (!res.ok || !data.callId) {
-        tab?.close();
         toast.error(data.error ?? "通話を開始できませんでした");
         return;
       }
-      if (tab) tab.location.href = `/call/${data.callId}`;
-      else router.push(`/call/${data.callId}`);
+      // 通話は小窓で開く。授業の画面から始めたら授業の画面のまま話せる
+      openCall(data.callId, { mode: sessionId ? "mini" : "full" });
     } catch (err) {
       console.warn("[StartCallButton] start failed", err);
-      tab?.close();
       toast.error("通話を開始できませんでした");
     } finally {
       setBusy(false);

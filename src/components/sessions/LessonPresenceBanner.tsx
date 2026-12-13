@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallDock } from "@/components/call/CallDock";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
@@ -36,14 +37,13 @@ export function LessonPresenceBanner() {
 function Banner({ entry }: { entry: LessonPresenceEntry }) {
   const { user } = useAuth();
   const toStudent = entry.fromRole === "teacher";
-  // 先生は、オンラインの回で通話が始まっていれば通話へそのまま入る。
-  // 生徒は先に授業の画面へ入れ、通話はそこの「通話に参加」から別タブで開く（同じタブで通話に入ると、板に戻った時点で切れる）
+  // どちらも授業の画面へ入る。先生は、オンラインの回で通話が始まっていれば小窓で通話にも入る
+  // （生徒は授業の画面の「通話に参加」から）
   const call = useSessionCall(!toStudent && entry.format === "online" ? user?.uid : null, entry.sessionId);
+  const { openCall } = useCallDock();
   const href = toStudent
     ? `/student/sessions/${entry.sessionId}`
-    : call
-      ? `/call/${call.id}`
-      : `/admin/sessions/${entry.sessionId}`;
+    : `/admin/sessions/${entry.sessionId}`;
   const time = entry.scheduledAt.slice(11, 16);
 
   return (
@@ -58,6 +58,9 @@ function Banner({ entry }: { entry: LessonPresenceEntry }) {
       </p>
       <Link
         href={href}
+        onClick={() => {
+          if (call) openCall(call.id, { mode: "mini" });
+        }}
         className="shrink-0 rounded-md bg-white px-3 py-1 text-sm font-bold text-emerald-700 hover:bg-emerald-50"
       >
         入る

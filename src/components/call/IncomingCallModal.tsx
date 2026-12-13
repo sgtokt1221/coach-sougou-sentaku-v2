@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { usePathname, useRouter } from "next/navigation";
+import { useCallDock } from "@/components/call/CallDock";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,8 +22,7 @@ import { useIncomingCall } from "@/lib/hooks/useIncomingCall";
  */
 export function IncomingCallModal() {
   const { user } = useAuth();
-  const router = useRouter();
-  const pathname = usePathname();
+  const { openCall, callId: dockedCallId } = useCallDock();
   const call = useIncomingCall(user?.uid);
   const [mounted, setMounted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,23 +30,15 @@ export function IncomingCallModal() {
 
   useEffect(() => setMounted(true), []);
 
-  if (!mounted || !call) return null;
+  if (!mounted || !call || dockedCallId === call.id) return null;
 
   const others = call.participants?.filter((p) => p.uid !== user?.uid) ?? [];
   const isGroup = call.participantUids.length > 2;
 
-  async function accept() {
+  function accept() {
     if (!call) return;
-    setBusy(true);
-    // 授業の画面で出たら別タブで開き、板を残す（同じタブだと板に戻った時点で通話が切れる）。開けなければ同じタブ
-    if (pathname?.startsWith("/student/sessions/")) {
-      const tab = window.open(`/call/${call.id}`, "_blank"); // "noopener" を付けると常に null が返り、同じタブでも開いてしまう
-      if (tab) {
-        setBusy(false);
-        return;
-      }
-    }
-    router.push(`/call/${call.id}`);
+    // 通話は小窓で開く（授業の通話なら生徒は授業の画面へ移る）
+    openCall(call.id);
   }
 
   async function decline() {

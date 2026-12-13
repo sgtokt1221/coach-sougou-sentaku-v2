@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, PhoneOff, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { authFetch } from "@/lib/api/client";
@@ -19,8 +18,13 @@ function formatDuration(sec: number): string {
  * 再生URLはこの画面から都度取りに行く。通話ドキュメントには URL を
  * 置いていない（参加者全員が Firestore から直接読めるため）。
  */
-export function CallEnded({ call }: { call: Call | CallView }) {
-  const router = useRouter();
+export function CallEnded({
+  call,
+  onClose,
+}: {
+  call: Call | CallView;
+  onClose: () => void;
+}) {
   const rec = (call as Call).recording;
   const [url, setUrl] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "denied" | "none">("idle");
@@ -106,8 +110,8 @@ export function CallEnded({ call }: { call: Call | CallView }) {
         </p>
       )}
 
-      <Button variant="outline" onClick={() => router.back()}>
-        戻る
+      <Button variant="outline" className="text-foreground" onClick={onClose}>
+        閉じる
       </Button>
     </div>
   );

@@ -1,12 +1,12 @@
 "use client";
 
+import { useCallDock } from "@/components/call/CallDock";
 import Link from "next/link";
 import { Calendar, Clock, Video, ArrowUpRight } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuthSWR } from "@/lib/api/swr";
-import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSessionCall } from "@/lib/hooks/useSessionCall";
 import type { Session, SessionType } from "@/lib/types/session";
@@ -119,9 +119,9 @@ export function UpcomingSessionCard() {
 /** 次回 1 件をフルカードで強調表示 */
 function PrimarySessionCard({ session }: { session: Session }) {
   const { user } = useAuth();
-  const router = useRouter();
   // 講師が通話を始めていたら、詳細ページを経由せずここから入れるようにする
   const activeCall = useSessionCall(user?.uid, session.id);
+  const { openCall } = useCallDock();
   const when = formatDate(session.scheduledAt);
   const dateLabel = dateLabelOf(when);
   const isInProgress = session.status === "in_progress";
@@ -206,7 +206,7 @@ function PrimarySessionCard({ session }: { session: Session }) {
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                router.push(`/call/${activeCall.id}`);
+                openCall(activeCall.id);
               }}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium shadow-sm transition-colors ${
                 isInProgress

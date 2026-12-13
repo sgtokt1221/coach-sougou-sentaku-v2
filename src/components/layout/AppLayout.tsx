@@ -8,6 +8,7 @@ import { BottomNav } from "./BottomNav";
 import { KeyboardInsetManager } from "./KeyboardInsetManager";
 import { IncomingCallModal } from "@/components/call/IncomingCallModal";
 import { LessonPresenceBanner } from "@/components/sessions/LessonPresenceBanner";
+import { LessonRecorderSlot } from "@/components/call/LessonRecorderHost";
 import { getAppLayoutMode } from "@/lib/ui/app-layout-mode";
 import { cn } from "@/lib/utils";
 import { ArrowLeftToLine, ArrowRightToLine } from "lucide-react";
@@ -73,6 +74,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </div>
         {/* 相手が授業に入ったら、どの画面でも出す */}
         <LessonPresenceBanner />
+        {/* 授業の画面を離れても、録音中・保存中の授業はここに出す（録音は止めない） */}
+        <LessonRecorderSlot className="bg-card flex shrink-0 flex-col gap-2 border-b px-4 py-2 empty:hidden" />
         {/* scrollOwner:
             - "main"  : 通常ページ。main が縦スクロールを所有。
                         常時スクロールバー(overflow-y-scroll)は PC のみ（スマホで不要な 4px 幅を出さない）。

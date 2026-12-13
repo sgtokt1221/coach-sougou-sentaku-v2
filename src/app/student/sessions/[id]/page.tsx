@@ -34,7 +34,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { StudentRecordingController } from "@/components/student/StudentRecordingController";
+import {
+  LessonRecorderSlot,
+  useLessonRecorder,
+} from "@/components/call/LessonRecorderHost";
 import { StudentBoardView } from "@/components/student/StudentBoardCard";
 import { useSessionBoard } from "@/lib/hooks/useSessionBoard";
 import {
@@ -328,6 +331,12 @@ export default function StudentSessionDetailPage() {
 
   // 授業の画面を開いている間は、先生に「生徒が入った」を知らせる。先生が入っていればしるしを出す
   useLessonPresenceBeat(isCoach && session?.studentId ? id : null);
+  // 授業の録音はアプリの外側で持つ（録音中に別の画面へ移っても止めない）。画面には置き場だけを出す
+  useLessonRecorder(
+    session && !session.isResearch && session.type !== "group_review"
+      ? { sessionId: id, role: "student", teacherName: session.teacherName }
+      : null
+  );
   const teacherIn = useLessonPresence().some((e) => e.sessionId === id);
   const board = useSessionBoard(
     isCoach && session && !session.isResearch && session.type !== "group_review"
@@ -429,10 +438,7 @@ export default function StudentSessionDetailPage() {
       <div className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-4 lg:py-6">
         {/* 探究の回は講師がその場で録音するため、生徒側の録音は出さない */}
         {!session.isResearch && (
-          <StudentRecordingController
-            sessionId={id}
-            teacherName={session.teacherName}
-          />
+          <LessonRecorderSlot sessionId={id} role="student" />
         )}
         <StudentLessonHeader
           session={session}

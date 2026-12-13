@@ -63,7 +63,11 @@ import { SessionPracticeQuestionsCard } from "@/components/admin/SessionPractice
 import { SessionStudentDossier } from "@/components/admin/SessionStudentDossier";
 import { SessionTranscriptCard } from "@/components/admin/SessionTranscriptCard";
 import { PreviousSessionDebriefCard } from "@/components/admin/PreviousSessionDebriefCard";
-import { SessionLifecycleBar } from "@/components/admin/SessionLifecycleBar";
+import { useCallDock } from "@/components/call/CallDock";
+import {
+  LessonRecorderSlot,
+  useLessonRecorder,
+} from "@/components/call/LessonRecorderHost";
 import { SessionWeaknessPanel } from "@/components/admin/SessionWeaknessPanel";
 import { CoachingReviewSection } from "@/components/admin/CoachingReviewSection";
 import { SessionJudgmentCard } from "@/components/admin/SessionJudgmentCard";
@@ -269,6 +273,21 @@ export default function AdminSessionDetailPage() {
   const visitedStages = useVisitedTabs(stage);
   // 授業の画面を開いている間は、生徒に「先生が入った」を知らせる。生徒が入っていればしるしを出す
   useLessonPresenceBeat(session?.studentId ? session.id : null);
+  const dock = useCallDock();
+  // 授業の録音はアプリの外側で持つ（録音中に別の画面へ移っても止めない）。画面には置き場だけを出す
+  useLessonRecorder(
+    session && !(session.isResearch && session.type !== "group_review")
+      ? {
+          sessionId: id,
+          role: "teacher",
+          session,
+          onSessionUpdate: setSession,
+          // オンラインの回は通話に入ってから録る
+          allowStart:
+            session.format !== "online" || dock.sessionId === session.id,
+        }
+      : null
+  );
   const studentIn = useLessonPresence().some(
     (e) => e.sessionId === session?.id
   );
@@ -456,7 +475,6 @@ export default function AdminSessionDetailPage() {
                 participantUids={[session.studentId]}
                 sessionId={session.id}
                 label="通話を始める"
-                newTab
               />
             </div>
           </>
@@ -604,17 +622,10 @@ export default function AdminSessionDetailPage() {
                       participantUids={[session.studentId]}
                       sessionId={session.id}
                       label="通話を始める"
-                      newTab
                     />
                   )}
                 {!isResearchSession && (
-                  <SessionLifecycleBar
-                    sessionId={id}
-                    session={session}
-                    onSessionUpdate={(s) => setSession(s)}
-                    allowStart={!isOnline}
-                    bare
-                  />
+                  <LessonRecorderSlot sessionId={id} role="teacher" />
                 )}
               </div>
               <DropdownMenu>

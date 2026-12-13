@@ -5,6 +5,8 @@ import { ThemeProvider } from "next-themes";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { TutorialProvider } from "@/contexts/TutorialContext";
 import { SwrCacheProvider } from "@/components/SwrCacheProvider";
+import { LessonRecorderProvider } from "@/components/call/LessonRecorderHost";
+import { CallDockProvider } from "@/components/call/CallDock";
 import { Toaster } from "@/components/ui/sonner";
 import { ForegroundNotifier } from "@/components/notifications/ForegroundNotifier";
 
@@ -28,7 +30,11 @@ export function Providers({ children }: { children: ReactNode }) {
         {/* SWR キャッシュは AuthProvider の内側。uid を見て分離する */}
         <SwrCacheProvider>
           <TutorialProvider>
-            {children}
+            {/* 授業の録音はここで持つ（画面を移っても止めない・二重に録らない） */}
+            <LessonRecorderProvider>
+              {/* 通話は小窓で持つ（画面を移っても切らない） */}
+              <CallDockProvider>{children}</CallDockProvider>
+            </LessonRecorderProvider>
             {/*
               通知の受け手はアプリ全体に置く。
               AppLayout の中に置いていたため、通話画面・ツアー・ログインなど

@@ -40,6 +40,8 @@ interface Props {
   allowStart?: boolean;
   /** 授業の画面の上の帯に置く。カードで囲まず、状態の札（完了・欠席）は帯の側が出す */
   bare?: boolean;
+  /** 録音中・保存中か（この間は画面を離れても部品を外さない。LessonRecorderHost が使う） */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 type PostFlowStep =
@@ -126,6 +128,7 @@ export function SessionLifecycleBar({
   onSessionUpdate,
   allowStart = true,
   bare = false,
+  onBusyChange,
 }: Props) {
   const { mutate: swrMutate } = useSWRConfig();
   const recorder = useSessionRecorder({
@@ -142,6 +145,18 @@ export function SessionLifecycleBar({
    * 録音中だけサーバーに確かめに行く。
    */
   const [studentJoined, setStudentJoined] = useState(false);
+
+  const busy =
+    recorder.state === "recording" ||
+    recorder.state === "stopping" ||
+    postFlow === "stopping" ||
+    postFlow === "uploading" ||
+    postFlow === "transcribing" ||
+    postFlow === "analyzing" ||
+    (postFlow === "error" && !!recorder.blob);
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
 
   const permissionIssue =
     recorder.state === "error-permission" ||
