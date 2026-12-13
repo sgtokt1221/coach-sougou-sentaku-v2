@@ -35,12 +35,14 @@ export function LessonPresenceBanner() {
 
 function Banner({ entry }: { entry: LessonPresenceEntry }) {
   const { user } = useAuth();
-  // オンラインの回で通話が始まっていれば、通話へそのまま入る
-  const call = useSessionCall(entry.format === "online" ? user?.uid : null, entry.sessionId);
-  const href = call
-    ? `/call/${call.id}`
-    : entry.fromRole === "teacher"
-      ? `/student/sessions/${entry.sessionId}`
+  const toStudent = entry.fromRole === "teacher";
+  // 先生は、オンラインの回で通話が始まっていれば通話へそのまま入る。
+  // 生徒は先に授業の画面へ入れ、通話はそこの「通話に参加」から別タブで開く（同じタブで通話に入ると、板に戻った時点で切れる）
+  const call = useSessionCall(!toStudent && entry.format === "online" ? user?.uid : null, entry.sessionId);
+  const href = toStudent
+    ? `/student/sessions/${entry.sessionId}`
+    : call
+      ? `/call/${call.id}`
       : `/admin/sessions/${entry.sessionId}`;
   const time = entry.scheduledAt.slice(11, 16);
 
