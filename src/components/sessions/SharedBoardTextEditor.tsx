@@ -9,6 +9,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
+import { BoardTimer } from "@/components/sessions/BoardTimer";
 import { Loader2 } from "lucide-react";
 import {
   BoardCommentComposer,
@@ -396,6 +397,7 @@ export function SharedBoardTextEditor({
             {OTHER_LABEL[role]}
           </span>
         )}
+        {item.timer && <BoardTimer timer={item.timer} />}
         <span className="text-muted-foreground text-sm">
           {text.length}
           {limit ? ` / ${limit}` : ""}字

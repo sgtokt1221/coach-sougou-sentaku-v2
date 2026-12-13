@@ -5,6 +5,7 @@ import {
   loadBoard,
   setActiveBoardItem,
   setCoachPaused,
+  setBoardTimer,
   showDocument,
   showPracticeQuestion,
 } from "@/lib/sessions/board-store";
@@ -13,6 +14,7 @@ import {
   loadBoardTexts,
 } from "@/lib/sessions/board-text-store";
 import { pickDocumentScoreFields } from "@/lib/documents/score-axes";
+import { BOARD_TIMER_MINUTES } from "@/lib/sessions/board";
 import {
   CUSTOM_DOCUMENT_TYPE,
   documentTypeLabel,
@@ -121,6 +123,7 @@ export async function GET(request: NextRequest, { params }: Params) {
  * POST — 生徒の画面を変える。
  * body: { action: "show", questionId } | { action: "showDocument", documentId, mode }
  *   | { action: "saveRewriteAsNew", itemId } | { action: "coachPause", paused } | { action: "activate", itemId } | { action: "hide" }
+ *   | { action: "timer", itemId, minutes: 5 | 10 | … | null }
  */
 export async function POST(request: NextRequest, { params }: Params) {
   const g = await guard(request, params);
@@ -210,6 +213,23 @@ export async function POST(request: NextRequest, { params }: Params) {
     if (body?.action === "activate" && typeof body.itemId === "string") {
       return NextResponse.json({
         board: await setActiveBoardItem(g.db, g.id, body.itemId),
+      });
+    }
+    if (
+      body?.action === "timer" &&
+      typeof body.itemId === "string" &&
+      (body.minutes === null ||
+        BOARD_TIMER_MINUTES.includes(
+          body.minutes as (typeof BOARD_TIMER_MINUTES)[number]
+        ))
+    ) {
+      return NextResponse.json({
+        board: await setBoardTimer(
+          g.db,
+          g.id,
+          body.itemId,
+          body.minutes as number | null
+        ),
       });
     }
     if (body?.action === "hide") {

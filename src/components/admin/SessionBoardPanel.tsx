@@ -31,6 +31,7 @@ import { useAuthSWR } from "@/lib/api/swr";
 import {
   activeBoardItem,
   boardCharLimit,
+  BOARD_TIMER_MINUTES,
   boardItemLabel,
   isWritableItem,
   type BoardItem,
@@ -274,6 +275,53 @@ export function SessionBoardPanel({
                   )}
                   下げる
                 </Button>
+                {isWritableItem(shown) && (
+                  <div className="flex basis-full flex-wrap items-center gap-1.5">
+                    <span className="text-muted-foreground mr-1 text-xs font-semibold">
+                      制限時間
+                    </span>
+                    {BOARD_TIMER_MINUTES.map((m) => (
+                      <Button
+                        key={m}
+                        size="sm"
+                        variant={
+                          shown.timer?.minutes === m ? "default" : "outline"
+                        }
+                        className="h-8 px-2.5"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          void send(`timer-${m}`, {
+                            action: "timer",
+                            itemId: shown.id,
+                            minutes: m,
+                          })
+                        }
+                      >
+                        {busy === `timer-${m}` && (
+                          <Loader2 className="size-4 animate-spin" />
+                        )}
+                        {m}分
+                      </Button>
+                    ))}
+                    {shown.timer && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 px-2.5"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          void send("timer-off", {
+                            action: "timer",
+                            itemId: shown.id,
+                            minutes: null,
+                          })
+                        }
+                      >
+                        なし
+                      </Button>
+                    )}
+                  </div>
+                )}
                 {isWritableItem(shown) && (
                   <div className="basis-full space-y-2">
                     <SharedBoardTextEditor

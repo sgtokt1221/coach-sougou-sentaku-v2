@@ -37,8 +37,19 @@ export interface BoardItem {
   source: BoardItemSource;
   /** 字数の目安（書類の目標字数）。無ければ問題文の「600字」などから取る */
   charLimit?: number;
+  /** 先生が決めた制限時間。生徒の画面でカウントダウンする。時間が過ぎても書ける */
+  timer?: BoardTimer;
   createdAt: string;
 }
+
+export interface BoardTimer {
+  minutes: number;
+  /** 測り始めた時刻（ISO） */
+  startedAt: string;
+}
+
+/** 先生が選べる制限時間（分） */
+export const BOARD_TIMER_MINUTES = [5, 10, 15, 20, 30, 45, 60] as const;
 
 export interface SessionBoardState {
   studentId: string;
@@ -181,8 +192,19 @@ function readItem(raw: unknown): BoardItem | null {
     ...(typeof r.charLimit === "number" && r.charLimit > 0
       ? { charLimit: r.charLimit }
       : {}),
+    ...(readTimer(r.timer) ? { timer: readTimer(r.timer)! } : {}),
     createdAt: r.createdAt,
   };
+}
+
+function readTimer(raw: unknown): BoardTimer | null {
+  if (!raw || typeof raw !== "object") return null;
+  const t = raw as Record<string, unknown>;
+  return typeof t.minutes === "number" &&
+    t.minutes > 0 &&
+    typeof t.startedAt === "string"
+    ? { minutes: t.minutes, startedAt: t.startedAt }
+    : null;
 }
 
 /** 文書を読む。壊れた項目は落とし、出している問題が無ければ null にする */
@@ -275,6 +297,10 @@ export function boardCharLimit(
   item: Pick<BoardItem, "prompt" | "charLimit">
 ): number | null {
   if (item.charLimit) return item.charLimit;
-  const m = item.prompt.match(/(\d{2,5})\s*字/);
+  // 「１,２００字」のような全角・桁区切りも読む
+  const prompt = item.prompt
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/(\d)[,，](?=\d{3})/g, "$1");
+  const m = prompt.match(/(\d{2,5})\s*字/);
   return m ? Number(m[1]) : null;
 }

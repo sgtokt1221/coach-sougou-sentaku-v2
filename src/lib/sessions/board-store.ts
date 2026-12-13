@@ -260,6 +260,34 @@ export async function showDocument(
   });
 }
 
+/** 問題に制限時間を付ける（測り直す）。null なら外す */
+export function setBoardTimer(
+  db: Firestore,
+  sessionId: string,
+  itemId: string,
+  minutes: number | null
+) {
+  return updateBoard(db, sessionId, (state, _session, now) => {
+    if (!state.items.some((i) => i.id === itemId)) {
+      throw new BoardError(
+        "その問題は見つかりません。画面を読み込み直してください",
+        404
+      );
+    }
+    return {
+      ...state,
+      items: state.items.map((i) => {
+        if (i.id !== itemId) return i;
+        const { timer: _drop, ...rest } = i;
+        void _drop;
+        return minutes === null
+          ? rest
+          : { ...rest, timer: { minutes, startedAt: now } };
+      }),
+    };
+  });
+}
+
 /** 授業中の AI コーチを止める・動かす。止めている間は、ふつうの小論文コーチ・書類コーチも止まる */
 export function setCoachPaused(
   db: Firestore,
