@@ -43,6 +43,7 @@ import {
   Shuffle,
   Loader2,
   Check,
+  Send,
 } from "lucide-react";
 import {
   ALTERNATIVE_DAILY_LIMIT,
@@ -885,7 +886,7 @@ export default function DocumentEditorPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-4 px-4 py-5 lg:py-8">
       {/* Header */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="icon" onClick={() => router.back()}>
           <ArrowLeft className="size-4" />
         </Button>
@@ -929,25 +930,25 @@ export default function DocumentEditorPage() {
             <Badge variant={statusVariant2(doc.status)} className="shrink-0">
               {documentStatusLabel2(doc.status)}
             </Badge>
-            <DocumentReviewBadge state={doc.review?.state} />
-            <button
-              type="button"
-              onClick={toggleSubmissionPlanned}
-              aria-pressed={!!doc.submissionPlanned}
-              className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${
-                doc.submissionPlanned
-                  ? "bg-primary text-primary-foreground"
-                  : "border-border text-muted-foreground hover:text-foreground border"
-              }`}
-            >
-              {doc.submissionPlanned && <Check className="size-3" />}
-              提出予定
-            </button>
+            <span className="shrink-0">
+              <DocumentReviewBadge state={doc.review?.state} />
+            </span>
             <span className="text-muted-foreground min-w-0 truncate text-xs">
               {doc.universityName} {doc.facultyName}
             </span>
           </div>
         </div>
+        {/* 同じ学部・同じ書類のうち、どれを出すかの印。付けるとほかの書類の印は外れる */}
+        <Button
+          type="button"
+          variant={doc.submissionPlanned ? "default" : "outline"}
+          onClick={toggleSubmissionPlanned}
+          aria-pressed={!!doc.submissionPlanned}
+          className="min-h-11 w-full shrink-0 gap-1.5 sm:w-auto"
+        >
+          {doc.submissionPlanned ? <Check className="size-4" /> : <Send className="size-4" />}
+          {doc.submissionPlanned ? "提出予定" : "提出予定にする"}
+        </Button>
       </div>
 
       <DocumentBriefEditor
