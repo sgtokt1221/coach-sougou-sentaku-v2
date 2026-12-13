@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import { useIncomingCall } from "@/lib/hooks/useIncomingCall";
 export function IncomingCallModal() {
   const { user } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const call = useIncomingCall(user?.uid);
   const [mounted, setMounted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,6 +39,14 @@ export function IncomingCallModal() {
   async function accept() {
     if (!call) return;
     setBusy(true);
+    // 授業の画面で出たら別タブで開き、板を残す（同じタブだと板に戻った時点で通話が切れる）。開けなければ同じタブ
+    if (pathname?.startsWith("/student/sessions/")) {
+      const tab = window.open(`/call/${call.id}`, "_blank"); // "noopener" を付けると常に null が返り、同じタブでも開いてしまう
+      if (tab) {
+        setBusy(false);
+        return;
+      }
+    }
     router.push(`/call/${call.id}`);
   }
 

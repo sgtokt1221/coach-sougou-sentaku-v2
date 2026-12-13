@@ -19,8 +19,11 @@ export function JoinSessionCallButton({ sessionId }: { sessionId: string }) {
   if (!call) return null;
 
   return (
+    // 授業の画面を残したまま通話できるよう、別タブで開く（同じタブだと板に戻った時点で通話が切れる）
     <Link
       href={`/call/${call.id}`}
+      target="_blank"
+      rel="noopener"
       className="bg-primary text-primary-foreground inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium hover:opacity-90"
     >
       <Video className="size-4" />

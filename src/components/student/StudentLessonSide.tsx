@@ -252,6 +252,8 @@ function DocumentsTab({ docs }: { docs: LessonSideData["documents"] }) {
         )}
         <Link
           href={`/student/documents/${first.id}`}
+          target="_blank"
+          rel="noopener"
           className="text-primary inline-flex items-center gap-0.5 text-sm font-bold"
         >
           全文を見る
@@ -262,6 +264,8 @@ function DocumentsTab({ docs }: { docs: LessonSideData["documents"] }) {
         <Link
           key={d.id}
           href={`/student/documents/${d.id}`}
+          target="_blank"
+          rel="noopener"
           className="bg-muted/60 hover:bg-muted flex min-h-12 items-center gap-2 rounded-xl px-3.5"
         >
           <span className="min-w-0 flex-1 truncate font-bold">{title(d)}</span>
@@ -321,6 +325,8 @@ function EssaysTab({ essays }: { essays: LessonSideData["essays"] }) {
         )}
         <Link
           href={`/student/essay/${first.id}`}
+          target="_blank"
+          rel="noopener"
           className="text-primary inline-flex items-center gap-0.5 text-sm font-bold"
         >
           添削の全文を見る
@@ -331,6 +337,8 @@ function EssaysTab({ essays }: { essays: LessonSideData["essays"] }) {
         <Link
           key={e.id}
           href={`/student/essay/${e.id}`}
+          target="_blank"
+          rel="noopener"
           className="bg-muted/60 hover:bg-muted flex min-h-12 items-center gap-2 rounded-xl px-3.5"
         >
           <span className="min-w-0 flex-1 truncate font-bold">{e.topic}</span>
