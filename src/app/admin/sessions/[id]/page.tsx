@@ -107,9 +107,10 @@ function scoreColor(total: number, max = 50): string {
   return "text-rose-600 dark:text-rose-400";
 }
 
-type Stage = "class" | "review";
+type Stage = "class" | "board" | "review";
 const STAGES: { value: Stage; label: string }[] = [
   { value: "class", label: "授業" },
+  { value: "board", label: "生徒の画面" },
   { value: "review", label: "振り返り" },
 ];
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
@@ -750,14 +751,14 @@ export default function AdminSessionDetailPage() {
                 visited={visitedStages.has("class")}
                 className="space-y-6 pt-2"
               >
-                {/* 授業の前も最中も同じ画面。引き継ぎ→台本→課題→生徒の画面→類題→メモ */}
+                {/* 授業の前も最中も同じ画面。引き継ぎ→台本→課題→メモ（生徒の画面と類題は隣のタブ） */}
                 <PreviousSessionDebriefCard sessionId={id} />
                 <LessonPrepSection
                   sessionId={id}
                   plan={session.prepPlan}
                   version={session.fieldVersions?.prepPlan}
                   onGenerated={({ prepPlan, practiceQuestions, updatedAt }) => {
-                    // 台本と一緒に作った類題を、同じ画面の「生徒の画面」にも出す
+                    // 台本と一緒に作った類題を、「生徒の画面」のタブにも出す
                     void mutateSwr(`/api/admin/sessions/${id}/board`);
                     setSession((prev) =>
                       prev
@@ -782,11 +783,19 @@ export default function AdminSessionDetailPage() {
                 {session.studentId && (
                   <SessionWeaknessPanel studentId={session.studentId} />
                 )}
+                {memoCard}
+              </LazyKeepTabsContent>
+              {/* 生徒に出す問題と、生徒が書いている答案。類題もここから出す */}
+              <LazyKeepTabsContent
+                value="board"
+                visited={visitedStages.has("board")}
+                className="space-y-6 pt-2"
+              >
                 {session.studentId && !session.isResearch && (
                   <SessionBoardPanel
                     sessionId={id}
                     studentId={session.studentId}
-                    active={stage === "class"}
+                    active={stage === "board"}
                     essays={student?.essays ?? []}
                   />
                 )}
@@ -798,7 +807,6 @@ export default function AdminSessionDetailPage() {
                     version={session.fieldVersions?.practiceQuestions}
                   />
                 )}
-                {memoCard}
               </LazyKeepTabsContent>
               <LazyKeepTabsContent
                 value="review"

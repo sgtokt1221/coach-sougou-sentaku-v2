@@ -145,7 +145,7 @@ export function StudentLessonSide({
     <aside className="bg-card flex min-h-0 flex-col overflow-hidden rounded-2xl md:sticky md:top-4 md:max-h-[calc(100dvh-2rem)]">
       <div
         role="tablist"
-        className="bg-muted/70 grid grid-cols-3 gap-1 p-1.5 lg:flex"
+        className="bg-muted/70 grid grid-cols-3 gap-1 p-1.5 xl:flex"
       >
         {tabs.map((t) => (
           <button

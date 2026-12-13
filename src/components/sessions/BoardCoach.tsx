@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { CoachComposer } from "@/components/coach/CoachChrome";
+import { CoachComposer, CoachIntro } from "@/components/coach/CoachChrome";
 import { authFetch } from "@/lib/api/client";
 import { db } from "@/lib/firebase/config";
 import {
@@ -104,6 +104,9 @@ function AskBox({
   );
 }
 
+/** 授業の AI コーチで、話す前に並べる相談 */
+const BOARD_COACH_PROMPTS = ["何から書けばいい？", "この答案の弱いところは？"] as const;
+
 /** 生徒: 授業中に AI コーチに聞く */
 export function StudentBoardCoach({
   sessionId,
@@ -158,10 +161,23 @@ export function StudentBoardCoach({
     }
   }
 
+  const started = messages.length > 0;
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-semibold">AI コーチ</h3>
-      <MessageList messages={messages} you="あなた" />
+      {started || paused ? (
+        <>
+          <h3 className="text-sm font-semibold">AI コーチ</h3>
+          <MessageList messages={messages} you="あなた" />
+        </>
+      ) : (
+        // まだ聞いていないときは、ほかの画面と同じくオーブから始める。よく使う相談は押すとそのまま聞く
+        <CoachIntro
+          question="この問題、どこで迷っていますか？"
+          prompts={BOARD_COACH_PROMPTS}
+          onPick={(p) => void send(p)}
+          disabled={sending}
+        />
+      )}
       {paused ? (
         <p className="text-muted-foreground text-sm">
           先生が AI コーチを止めています

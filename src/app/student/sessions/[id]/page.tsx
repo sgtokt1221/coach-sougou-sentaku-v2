@@ -549,7 +549,7 @@ export default function StudentSessionDetailPage() {
                 />
               ) : null;
             return (
-              <div className="grid gap-4 md:grid-cols-[17rem_minmax(0,1fr)] md:items-start lg:grid-cols-[minmax(20rem,25rem)_minmax(0,1fr)]">
+              <div className="grid gap-4 md:grid-cols-[15rem_minmax(0,1fr)] md:items-start lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[minmax(20rem,25rem)_minmax(0,1fr)]">
                 <main className="bg-card overflow-hidden rounded-2xl pb-4 empty:hidden md:order-2">
                   <LessonGoalBand goal={session.lessonGoal} />
                   {item && (
