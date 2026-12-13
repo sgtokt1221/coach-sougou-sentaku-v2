@@ -158,6 +158,16 @@ export default function DocumentEditorPage() {
   const id = params.id as string;
 
   const [doc, setDoc] = useState<Document | null>(null);
+  /** 先生のコメントを開いたら既読にする（1回だけ）。印はこの画面では残し、次に開いたとき消える */
+  const commentsMarkedRef = useRef(false);
+  useEffect(() => {
+    if (!doc || commentsMarkedRef.current) return;
+    if (!(doc.inlineComments ?? []).some((c) => !c.read)) return;
+    commentsMarkedRef.current = true;
+    void authFetch(`/api/documents/${id}/comments/read`, { method: "POST" }).catch(
+      () => {}
+    );
+  }, [doc, id]);
   /** 画面が読んだ本文の版（contentRev）。本文を送るときに添え、古い画面の上書きを断らせる */
   const contentRevRef = useRef(0);
   const [contentConflict, setContentConflict] = useState(false);
@@ -480,7 +490,6 @@ export default function DocumentEditorPage() {
       if (res.ok) {
         const data = (await res.json()) as { rewritten: string };
         setRewritten(data.rewritten ?? null);
-        setAlternativeShown(false);
       } else {
         const err = await res.json().catch(() => ({}));
         toast.error(err?.error || "書き換えに失敗しました");
@@ -507,7 +516,6 @@ export default function DocumentEditorPage() {
   function discardRewrite() {
     setRewritten(null);
     setNaturalizeNotes(null);
-    setAlternativeShown(false);
   }
 
   /**
@@ -532,7 +540,6 @@ export default function DocumentEditorPage() {
         return;
       }
       setRewritten(data.rewritten ?? null);
-      setAlternativeShown(false);
       setNaturalizeNotes({
         changes: data.changes ?? [],
         questions: data.questions ?? [],
@@ -551,13 +558,12 @@ export default function DocumentEditorPage() {
    * 「別の案」（AI で作った下書きだけ）。保存した生成条件で作り直し、前の案と理由を渡す。
    * 案は書き換え案と同じ表示・同じ置き換え（前の本文は版に残る）を通る。1日3回まで。
    */
+  /** 選んだ「別の案」の理由。指示を打つと外れ、指示どおりの書き直しになる */
   const [alternativeReason, setAlternativeReason] =
-    useState<AlternativeReason>("experience");
+    useState<AlternativeReason | null>(null);
   const [alternativeBusy, setAlternativeBusy] = useState(false);
-  /** いま出ている案が「別の案」か（書き換えのカードには出さない） */
-  const [alternativeShown, setAlternativeShown] = useState(false);
   async function handleAlternative() {
-    if (!doc || alternativeBusy) return;
+    if (!doc || alternativeBusy || !alternativeReason) return;
     setAlternativeBusy(true);
     try {
       const res = await authFetch(`/api/documents/${id}/alternative`, {
@@ -583,7 +589,6 @@ export default function DocumentEditorPage() {
       }
       setRewritten(data.draft ?? null);
       setNaturalizeNotes(null);
-      setAlternativeShown(true);
     } catch {
       toast.error("別の案を作れませんでした");
     } finally {
@@ -649,7 +654,6 @@ export default function DocumentEditorPage() {
       setContent(rewritten);
       setRewritten(null);
       setNaturalizeNotes(null);
-      setAlternativeShown(false);
       await loadDocument();
       toast.success("書き換えました。前の本文はバージョン履歴に残っています");
     } catch {
@@ -776,6 +780,13 @@ export default function DocumentEditorPage() {
   }
 
   const reviewStale = reviewedContent !== null && reviewedContent !== content;
+  /** 差し戻しの理由。チャットに届いた文と同じものを履歴から引く */
+  const revisionComment =
+    doc.review?.state === "revision_requested"
+      ? [...(doc.reviewHistory ?? [])]
+          .reverse()
+          .find((h) => h.action === "revision_requested")?.comment ?? null
+      : null;
   /** 本文の欄に出す「添削を見る」。添削した本文が分かるときだけ出す */
   const reviewViewProps = {
     onOpenReview:
@@ -957,10 +968,22 @@ export default function DocumentEditorPage() {
 
       {/* 差し戻し時の案内バナー（差し戻し理由の本文はチャットに届く） */}
       {doc.review?.state === "revision_requested" && (
-        <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-200">
-          コーチから差し戻されました。チャットのコメントを確認して修正しましょう。修正・保存すると自動で「再確認待ち」になります。
+        <div className="space-y-2 rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-200">
+          <p className="font-bold">
+            {doc.review.byName ?? "コーチ"}から差し戻されました
+          </p>
+          {revisionComment && (
+            <p className="max-h-60 overflow-y-auto whitespace-pre-wrap">
+              {revisionComment}
+            </p>
+          )}
         </div>
       )}
+
+      <TeacherComments
+        inlineComments={doc.inlineComments}
+        content={content}
+      />
       {doc.review?.state === "approved" && (
         <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
           この書類はコーチに承認されました。
@@ -1000,8 +1023,6 @@ export default function DocumentEditorPage() {
               onOpen={openTool}
               hasFeedback={!!feedback}
               versionCount={doc.versions?.length ?? 0}
-              commentCount={doc.inlineComments?.length ?? 0}
-              hasAlternative={!!doc.generation}
             />
           }
         />
@@ -1009,10 +1030,6 @@ export default function DocumentEditorPage() {
 
       {/* モバイル: AI添削（共通の段階スナップ式スライドパネル）。 */}
       <MobileSlideOverPanel label="AI添削" title="AI添削">
-        {/* 先生のコメントはAIの講評より先に読ませる */}
-        <div className="mb-4">
-          <TeacherComments inlineComments={doc.inlineComments} />
-        </div>
         <ReviewPanel
           documentType={doc.type}
           feedback={feedback}
@@ -1046,7 +1063,6 @@ export default function DocumentEditorPage() {
                   setReason: setAlternativeReason,
                   busy: alternativeBusy,
                   remaining: alternativeRemaining(doc.alternativeUsage),
-                  shown: alternativeShown,
                   onCreate: handleAlternative,
                 }
               : null
@@ -1104,8 +1120,6 @@ export default function DocumentEditorPage() {
                 onOpen={openTool}
                 hasFeedback={!!feedback}
                 versionCount={doc.versions?.length ?? 0}
-                commentCount={doc.inlineComments?.length ?? 0}
-                hasAlternative={!!doc.generation}
               />
             }
           />
@@ -1139,7 +1153,6 @@ export default function DocumentEditorPage() {
             <SheetTitle>AIツール</SheetTitle>
           </SheetHeader>
           <div className="space-y-4 px-4 pb-6">
-            <TeacherComments inlineComments={doc.inlineComments} />
             <ReviewPanel
               documentType={doc.type}
               feedback={feedback}
@@ -1173,8 +1186,7 @@ export default function DocumentEditorPage() {
                       setReason: setAlternativeReason,
                       busy: alternativeBusy,
                       remaining: alternativeRemaining(doc.alternativeUsage),
-                      shown: alternativeShown,
-                      onCreate: handleAlternative,
+                          onCreate: handleAlternative,
                     }
                   : null
               }
@@ -1283,6 +1295,7 @@ function EditorPanel({
           </div>
         </div>
         <textarea
+          data-document-body
           className="bg-background focus:ring-ring min-h-[clamp(16rem,45dvh,28rem)] w-full resize-y rounded-md border p-3 text-base focus:ring-2 focus:outline-none lg:min-h-[400px] lg:text-sm"
           value={content}
           onChange={(e) => setContent(e.target.value)}
@@ -1591,44 +1604,78 @@ function ReviewPanel({
         </CardContent>
       </Card>
 
-      {/* AIで書き換え */}
-      {alternative && (
-        <AlternativeCard
-          controls={alternative}
-          rewritten={rewritten}
-          currentContent={currentContent}
-          onApply={onApplyRewrite}
-          onDiscard={onDiscardRewrite}
-        />
-      )}
-
+      {/* AIで書き直す（指示どおりの書き換えと、理由を選ぶ「別の案」を1つにまとめた） */}
       <Card data-tool="rewrite">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
             <Wand2 className="size-4" />
-            AIで書き換え
+            AIで書き直す
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-muted-foreground text-sm">
-            指示を伝えると、AIが本文を書き換えた案を出します。確かめてから置き換えます（置き換える前の本文はバージョン履歴に残ります）。
-          </p>
           <Textarea
+            aria-label="書き直しの指示"
             placeholder="例: もっと具体的なエピソードを入れて簡潔にまとめて"
             value={rewriteInstruction}
-            onChange={(e) => setRewriteInstruction(e.target.value)}
+            onChange={(e) => {
+              setRewriteInstruction(e.target.value);
+              if (e.target.value.trim()) alternative?.setReason(null);
+            }}
             className="min-h-20"
           />
-          <Button
-            className="w-full"
-            onClick={() => onRewrite()}
-            disabled={rewriting || contentEmpty || !rewriteInstruction.trim()}
-          >
-            <Wand2 className="mr-2 size-4" />
-            {rewriting ? "書き換えています..." : "書き換え案を作る"}
-          </Button>
+          {alternative && (
+            <div
+              className="flex flex-wrap gap-2"
+              role="radiogroup"
+              aria-label="別の案の作り方"
+            >
+              {ALTERNATIVE_REASONS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  role="radio"
+                  aria-checked={alternative.reason === r}
+                  onClick={() =>
+                    alternative.setReason(alternative.reason === r ? null : r)
+                  }
+                  className={`min-h-11 rounded-full px-4 text-sm font-bold transition-colors ${
+                    alternative.reason === r
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-foreground hover:bg-muted/70"
+                  }`}
+                >
+                  {ALTERNATIVE_REASON_LABELS[r]}
+                </button>
+              ))}
+            </div>
+          )}
+          {alternative?.reason ? (
+            <Button
+              className="w-full"
+              onClick={alternative.onCreate}
+              disabled={alternative.busy || alternative.remaining <= 0}
+            >
+              {alternative.busy ? (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              ) : (
+                <Shuffle className="mr-2 size-4" />
+              )}
+              {alternative.busy
+                ? "別の案を書いています…"
+                : `別の案を作る（今日あと${alternative.remaining}回）`}
+            </Button>
+          ) : (
+            <Button
+              className="w-full"
+              onClick={() => onRewrite()}
+              disabled={rewriting || contentEmpty || !rewriteInstruction.trim()}
+            >
+              <Wand2 className="mr-2 size-4" />
+              {rewriting ? "書き直しています..." : "書き直す"}
+            </Button>
+          )}
 
-          {rewritten && !naturalizeNotes && !alternative?.shown && (
+          {rewritten && !naturalizeNotes && (
             <RewritePreview
               rewritten={rewritten}
               currentContent={currentContent}
@@ -1863,9 +1910,7 @@ function ReviewPanel({
 
 /** 本文の上に置く、AIの道具を開くボタン群。名前はホバーで出す（幅を食わせない） */
 type DocumentToolKey =
-  | "comments"
   | "review"
-  | "alternative"
   | "rewrite"
   | "naturalize"
   | "likeness"
@@ -1875,46 +1920,19 @@ function DocumentToolbar({
   onOpen,
   hasFeedback,
   versionCount,
-  commentCount,
-  hasAlternative = false,
 }: {
   onOpen: (target: DocumentToolKey) => void;
   hasFeedback: boolean;
   versionCount: number;
-  /** 先生からの範囲コメント件数。0なら出さない */
-  commentCount: number;
-  /** AI で作った下書き。「別の案」を出す */
-  hasAlternative?: boolean;
 }) {
   const items = [
-    // 先生のコメントはAIの機能より先に置く
-    ...(commentCount > 0
-      ? [
-          {
-            key: "comments" as const,
-            icon: MessageSquare,
-            label: `先生のコメント（${commentCount}）`,
-            dot: true,
-          },
-        ]
-      : []),
     {
       key: "review" as const,
       icon: Sparkles,
       label: "AI添削",
       dot: hasFeedback,
     },
-    ...(hasAlternative
-      ? [
-          {
-            key: "alternative" as const,
-            icon: Shuffle,
-            label: "別の案",
-            dot: false,
-          },
-        ]
-      : []),
-    { key: "rewrite" as const, icon: Wand2, label: "AIで書き換え", dot: false },
+    { key: "rewrite" as const, icon: Wand2, label: "AIで書き直す", dot: false },
     {
       key: "naturalize" as const,
       icon: Languages,
@@ -1967,38 +1985,91 @@ function DocumentToolbar({
  */
 function TeacherComments({
   inlineComments,
+  content,
 }: {
   inlineComments?: EssayInlineComment[];
+  content: string;
 }) {
-  if ((inlineComments ?? []).length === 0) return null;
+  /** 開いた時点で未読だったもの。既読にしたあと読み直しても、この画面では印を残す */
+  const [unread] = useState(
+    () => new Set((inlineComments ?? []).filter((c) => !c.read).map((c) => c.id))
+  );
+  const list = inlineComments ?? [];
+  if (list.length === 0) return null;
+
+  /** 引用した箇所を本文の欄で選ぶ。直して引用が無くなっていれば何もしない */
+  function locate(quote: string) {
+    const start = content.indexOf(quote);
+    if (start < 0) return;
+    const el = Array.from(
+      document.querySelectorAll<HTMLTextAreaElement>("textarea[data-document-body]")
+    ).find((t) => t.offsetParent !== null);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    // 欄の中も送る。選択だけでは欄の中は動かないので、同じ幅・文字の写しで
+    // 引用の手前までの高さを測り、その少し上を欄の先頭にする
+    const style = window.getComputedStyle(el);
+    const mirror = document.createElement("div");
+    for (const k of ["fontFamily", "fontSize", "lineHeight", "letterSpacing", "paddingLeft", "paddingRight", "paddingTop", "borderLeftWidth", "borderRightWidth", "boxSizing"] as const) {
+      mirror.style[k] = style[k];
+    }
+    mirror.style.width = `${el.clientWidth}px`;
+    mirror.style.whiteSpace = "pre-wrap";
+    mirror.style.overflowWrap = "break-word";
+    mirror.style.position = "absolute";
+    mirror.style.visibility = "hidden";
+    mirror.textContent = content.slice(0, start);
+    document.body.appendChild(mirror);
+    const offset = mirror.scrollHeight;
+    mirror.remove();
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(start, start + quote.length);
+    el.scrollTop = Math.max(0, offset - el.clientHeight / 3);
+  }
+
   return (
-    <Card data-tool="comments">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <MessageSquare className="size-4" />
-          先生からのコメント
-          <span className="text-muted-foreground text-xs font-normal">
-            {inlineComments!.length}件
-          </span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {inlineComments!.map((c: EssayInlineComment) => (
-          <div key={c.id} className="bg-card rounded-lg border p-2.5">
-            <p className="text-xs font-semibold text-teal-700">
-              {c.createdByName}
-              <span className="text-muted-foreground ml-1 text-[10px] font-normal">
-                {c.createdByRole === "teacher" ? "講師" : "管理者"}
-              </span>
-            </p>
-            <p className="bg-muted/50 text-muted-foreground mt-1 rounded px-2 py-1 text-[11px]">
-              「{c.quote}」
-            </p>
-            <p className="mt-1 text-sm whitespace-pre-wrap">{c.comment}</p>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
+    <section data-tool="comments" className="space-y-2 rounded-xl bg-teal-50 p-3 dark:bg-teal-950/30">
+      <h2 className="flex items-center gap-2 text-sm font-bold text-teal-800 dark:text-teal-200">
+        <MessageSquare className="size-4" />
+        先生からのコメント
+        <span className="font-normal tabular-nums">{list.length}件</span>
+      </h2>
+      <ul className="space-y-2">
+        {list.map((c) => {
+          const found = c.quote !== "" && content.includes(c.quote);
+          return (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => locate(c.quote)}
+                disabled={!found}
+                className="bg-card hover:bg-card/80 w-full rounded-lg p-3 text-left transition-colors disabled:cursor-default"
+              >
+                <span className="flex items-center gap-2 text-xs font-semibold text-teal-700 dark:text-teal-300">
+                  {unread.has(c.id) && (
+                    <span className="size-2 rounded-full bg-rose-500" aria-label="未読" />
+                  )}
+                  {c.createdByName}
+                  {!found && (
+                    <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 font-normal">
+                      直したところ
+                    </span>
+                  )}
+                </span>
+                <span
+                  className={`mt-1 line-clamp-2 block rounded px-2 py-1 text-xs ${
+                    found ? "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" : "bg-muted text-muted-foreground line-through"
+                  }`}
+                >
+                  「{c.quote}」
+                </span>
+                <span className="mt-1.5 block text-sm whitespace-pre-wrap">{c.comment}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -2201,89 +2272,11 @@ function RewritePreview({
 }
 
 interface AlternativeControls {
-  reason: AlternativeReason;
-  setReason: (r: AlternativeReason) => void;
+  reason: AlternativeReason | null;
+  setReason: (r: AlternativeReason | null) => void;
   busy: boolean;
   /** 今日あと何回作れるか */
   remaining: number;
-  /** いま出ている案が別の案か */
-  shown: boolean;
   onCreate: () => void;
 }
 
-/**
- * 「別の案」。AI で作った下書きが気に入らないとき、理由を選んで作り直す。
- * 案は書き換えと同じ見比べ（RewritePreview）で出し、置き換える前の本文は版に残る。
- */
-function AlternativeCard({
-  controls,
-  rewritten,
-  currentContent,
-  onApply,
-  onDiscard,
-}: {
-  controls: AlternativeControls;
-  rewritten: string | null;
-  currentContent: string;
-  onApply: () => void;
-  onDiscard: () => void;
-}) {
-  const { reason, setReason, busy, remaining, shown, onCreate } = controls;
-  return (
-    <Card data-tool="alternative">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Shuffle className="size-4" />
-          別の案
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div
-          className="flex flex-wrap gap-2"
-          role="radiogroup"
-          aria-label="作り直す理由"
-        >
-          {ALTERNATIVE_REASONS.map((r) => (
-            <button
-              key={r}
-              type="button"
-              role="radio"
-              aria-checked={reason === r}
-              onClick={() => setReason(r)}
-              className={`min-h-11 rounded-full px-4 text-sm font-bold transition-colors ${
-                reason === r
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-foreground hover:bg-muted/70"
-              }`}
-            >
-              {ALTERNATIVE_REASON_LABELS[r]}
-            </button>
-          ))}
-        </div>
-        <Button
-          className="w-full"
-          onClick={onCreate}
-          disabled={busy || remaining <= 0}
-        >
-          {busy ? (
-            <Loader2 className="mr-2 size-4 animate-spin" />
-          ) : (
-            <Shuffle className="mr-2 size-4" />
-          )}
-          {busy ? "別の案を書いています…" : "別の案を作る"}
-        </Button>
-        <p className="text-muted-foreground text-center text-sm tabular-nums">
-          今日はあと{remaining}回
-        </p>
-        {shown && rewritten && (
-          <RewritePreview
-            rewritten={rewritten}
-            currentContent={currentContent}
-            onApply={onApply}
-            onDiscard={onDiscard}
-          />
-        )}
-      </CardContent>
-    </Card>
-  );
-}
