@@ -4,7 +4,10 @@ import { requireFeature } from "@/lib/api/subscription";
 import { requireRole } from "@/lib/api/auth";
 import { createAnthropic } from "@/lib/ai/usage";
 import { adminDb } from "@/lib/firebase/admin";
-import { buildDocumentRewritePrompt } from "@/lib/ai/prompts/document-rewrite";
+import {
+  buildDocumentRewritePrompt,
+  parseRewriteDecline,
+} from "@/lib/ai/prompts/document-rewrite";
 import {
   charRangeFor,
   cleanAiText,
@@ -160,6 +163,11 @@ export async function POST(
     }
 
     const rawText = responseText(response);
+    // 沿えない指示への返事を本文として返すと、字数合わせで本文らしく伸ばされて書き換え案に出てしまう
+    const declined = parseRewriteDecline(rawText);
+    if (declined) {
+      return NextResponse.json({ error: declined, declined: true }, { status: 422 });
+    }
     let rewritten = cleanAiText(rawText);
     if (!rewritten) {
       console.error("Empty rewrite response:", rawText);

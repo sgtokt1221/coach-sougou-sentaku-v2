@@ -62,7 +62,17 @@ const DOCUMENT_REWRITE_SYSTEM_PROMPT = `あなたは総合型選抜（旧AO入�
 
 ## 出力形式
 書き換えた本文の全文だけを出力してください。前置き・見出し・説明・コードブロック・JSONは一切付けません。
-段落の区切りは空行にします。`;
+段落の区切りは空行にします。
+
+指示に沿えない場合（差別的・侮辱的な表現を求める、本文にも材料にも無い経歴をそのまま書けと求める、など）だけは本文を書かず、
+<declined>生徒への返事（沿えない理由と、どう頼めば書き換えられるかを2文以内で）</declined>
+の1行だけを出力してください。`;
+
+/** 返ってきた文が「沿えない」の返事（<declined> で囲んだもの）なら、その返事を取り出す。本文なら null */
+export function parseRewriteDecline(text: string): string | null {
+  const m = text.match(/<declined>([\s\S]*?)<\/declined>/);
+  return m ? m[1].trim() || "この指示では書き換えられませんでした" : null;
+}
 
 /**
  * 指示ベースの本文書き換え用システムプロンプトを組み立てる。
