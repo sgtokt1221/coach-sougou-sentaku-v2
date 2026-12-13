@@ -6,7 +6,7 @@ import {
   type RadarAxis,
 } from "@/components/essay/result/ResultParts";
 import { charDiff } from "@/lib/text/char-diff";
-import { applyCorrection } from "@/lib/documents/feedback-anchors";
+import { firstImprovementInsert } from "@/lib/documents/feedback-anchors";
 import { axisPoints, getRankFromPercentage } from "@/lib/score-rank";
 import { nextRankGap } from "@/lib/essay/next-step";
 import {
@@ -126,16 +126,10 @@ export function DocumentReviewDigest({
       )
     : [];
   const first = feedback.improvementDetails?.[0];
-  // 書き換え例が元の文を含む（書き足すだけ）ときに限り、本文へ入れられるようにする。
-  // 改善点の location は文の一部の引用や別の箇所のことが多く、そのまま置き換えると
-  // 本文の文が消える（v10〜v11 の評価で、1件目に例のある 120件中68件がそうだった）
-  const firstInsertable =
-    !!first?.example &&
-    !!first.location &&
-    first.example.includes(first.location.replace(/。$/, ""));
-  const firstApplied = firstInsertable
-    ? applyCorrection(currentContent, first!.location, first!.example!)
-    : null;
+  const { insertable: firstInsertable, applied: firstApplied } = firstImprovementInsert(
+    feedback,
+    currentContent
+  );
   const priority = feedback.priorityImprovement ?? feedback.overallFeedback;
 
   return (

@@ -276,3 +276,99 @@ export function introducedFacts(before: string, after: string): string[] {
   for (const m of a.matchAll(/[A-Za-z][A-Za-z0-9-]{2,}/g)) tokens.add(m[0]);
   return [...tokens].filter((t) => !b.includes(t));
 }
+
+export interface LocatedFinding {
+  id: string;
+  label: string;
+  why: string;
+  count: number;
+  /** 本文の中の位置。文の長さのそろいすぎのように、位置が無いものは空 */
+  spans: { start: number; end: number }[];
+}
+
+/** 文の位置（前後の空白を除く） */
+function sentenceRanges(text: string): { start: number; end: number; text: string }[] {
+  const out: { start: number; end: number; text: string }[] = [];
+  for (const m of text.matchAll(/[^。！？!?\n]+[。！？!?]*/g)) {
+    const raw = m[0];
+    const body = raw.trim();
+    if (!body) continue;
+    const start = (m.index ?? 0) + (raw.length - raw.trimStart().length);
+    out.push({ start, end: start + body.length, text: body });
+  }
+  return out;
+}
+
+function wordSpans(text: string, words: string[]): { start: number; end: number }[] {
+  const spans: { start: number; end: number }[] = [];
+  for (const w of words) {
+    let from = 0;
+    for (;;) {
+      const i = text.indexOf(w, from);
+      if (i < 0) break;
+      spans.push({ start: i, end: i + w.length });
+      from = i + w.length;
+    }
+  }
+  return spans.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * 引っかかった表現を、本文のどこにあるかと一緒に返す（道具の窓で本文に印を付ける）。
+ * 何を引っかけるか（件数の下限など）は detectUnnaturalJapanese の判定をそのまま使う。
+ */
+export function locateUnnaturalJapanese(
+  text: string,
+  style: DocumentProseStyle
+): LocatedFinding[] {
+  const sentences = sentenceRanges(text);
+  const spansFor = (id: string): { start: number; end: number }[] => {
+    switch (id) {
+      case "stock":
+        return wordSpans(text, STOCK_PHRASES);
+      case "translationese":
+        return wordSpans(text, TRANSLATIONESE);
+      case "figurative":
+        return wordSpans(text, FIGURATIVE);
+      case "contrast":
+        return wordSpans(text, ["ではなく", "だけでなく"]);
+      case "paragraph-head": {
+        const out: { start: number; end: number }[] = [];
+        for (const m of text.matchAll(/[^\n]+/g)) {
+          const lead = m[0].length - m[0].trimStart().length;
+          const p = m[0].trimStart();
+          const c = PARAGRAPH_HEAD_CONNECTIVES.find((w) => p.startsWith(w));
+          if (c) {
+            const start = (m.index ?? 0) + lead;
+            out.push({ start, end: start + c.length });
+          }
+        }
+        return out;
+      }
+      case "long-sentence":
+        return sentences.filter((s) => s.text.length > 80);
+      case "style":
+        return sentences.filter((s) =>
+          style === "dearu"
+            ? DESUMASU_END.test(s.text)
+            : s.text.length >= 8 && !DESUMASU_END.test(s.text) && DEARU_END.test(s.text)
+        );
+      case "spoken": {
+        const heads = sentences.flatMap((s) => {
+          const h = SPOKEN_SENTENCE_HEAD.find((w) => s.text.startsWith(w));
+          return h ? [{ start: s.start, end: s.start + h.length }] : [];
+        });
+        return [...wordSpans(text, SPOKEN), ...heads].sort((a, b) => a.start - b.start);
+      }
+      default:
+        return [];
+    }
+  };
+  return detectUnnaturalJapanese(text, style).map((f) => ({
+    id: f.id,
+    label: f.label,
+    why: f.why,
+    count: f.count,
+    spans: spansFor(f.id),
+  }));
+}

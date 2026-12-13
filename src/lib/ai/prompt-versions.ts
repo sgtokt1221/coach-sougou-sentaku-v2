@@ -529,7 +529,7 @@ export const AI_PROMPT_VERSIONS = {
     schemaVersion: "story-check-output-v2",
   },
   individualityCheck: {
-    promptVersion: "individuality-check-v2",
-    schemaVersion: "individuality-check-output-v2",
+    promptVersion: "individuality-check-v3",
+    schemaVersion: "individuality-check-output-v3",
   },
 } as const;

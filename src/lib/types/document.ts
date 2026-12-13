@@ -402,6 +402,12 @@ export type DocumentAiLikenessLevel = "low" | "medium" | "high";
  * 下書きの個別性・テンプレ表現チェック結果（最新1件のみ保持）。
  * 後方互換のためフィールド名は aiLikeness のまま維持する。
  */
+export interface DocumentAiLikenessSpot {
+  quote: string;
+  reason: string;
+  suggestion: string;
+}
+
 export interface DocumentAiLikeness {
   /** 0-100。高いほど抽象的・定型的で、本人固有の情報が不足している。 */
   score: number;
@@ -411,6 +417,11 @@ export interface DocumentAiLikeness {
   reasons: string[];
   /** 人間らしくする具体的な直し方 */
   suggestions: string[];
+  /**
+   * どこでも書ける言い方の箇所（v3 から）。quote は本文からの引用で、編集画面で本文に印を付ける。
+   * 古い結果には無い
+   */
+  spots?: DocumentAiLikenessSpot[];
   /** 判定実行時刻（ISO文字列） */
   checkedAt: string;
   /** 判定時の本文文字数。現在の wordCount と異なれば「再チェック推奨」を出す */
