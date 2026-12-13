@@ -25,6 +25,11 @@ import { prepareAdmissionPolicy } from "@/lib/ai/admission-policy";
 import { getDocumentTemplate } from "@/lib/templates/document-templates";
 import { AI_MODEL_SONNET } from "@/lib/ai/prompt-versions";
 import { loadStudentDocumentContext } from "@/lib/documents/student-context";
+import { findSubmissionSet, type SetDocument } from "@/lib/documents/companion";
+import {
+  documentTypeLabel,
+  normalizeDocumentQuestion,
+} from "@/lib/documents/kind";
 
 export const maxDuration = 60;
 
@@ -51,7 +56,10 @@ export async function POST(request: NextRequest) {
   if (auth.role === "student") {
     const { adminDb } = await import("@/lib/firebase/admin");
     if (adminDb && (await coachPausedForStudent(adminDb, uid))) {
-      return NextResponse.json({ error: COACH_PAUSED_MESSAGE }, { status: 403 });
+      return NextResponse.json(
+        { error: COACH_PAUSED_MESSAGE },
+        { status: 403 }
+      );
     }
   }
 
@@ -159,16 +167,36 @@ export async function POST(request: NextRequest) {
    */
   let versionsById = new Map<string, string>();
   let savedVersions: DocumentCoachSavedVersion[] = [];
+  /** 保存済みの書類の種類・名前・設問（セットの書き分けに使う）。新規作成中は送られた種類だけ */
+  let ownDoc: {
+    type: string;
+    name: string;
+    question?: string;
+    customName?: unknown;
+  } | null = body.documentType
+    ? { type: body.documentType, name: body.documentType }
+    : null;
   if (body.docId) {
     try {
       const docSnap = await adminDb.doc(`documents/${body.docId}`).get();
       const docData = docSnap.data();
       if (docData && docData.userId === uid) {
+        if (typeof docData.type === "string") {
+          const question = normalizeDocumentQuestion(docData.question);
+          ownDoc = {
+            type: docData.type,
+            name: documentTypeLabel(docData),
+            customName: docData.customName,
+            ...(question ? { question } : {}),
+          };
+        }
         const versions = (
           Array.isArray(docData.versions) ? docData.versions : []
         ) as { id?: string; content?: string; createdAt?: string }[];
         const recent = versions
-          .filter((v) => v.id && typeof v.content === "string" && v.content.trim())
+          .filter(
+            (v) => v.id && typeof v.content === "string" && v.content.trim()
+          )
           .sort((a, b) =>
             String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? ""))
           )
@@ -186,6 +214,27 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  /**
+   * 同じ学部に出すほかの提出予定の書類（2026-12-13）。添削と同じく、この書類が提出予定でなくても引く。
+   * 渡すと「この話はもう一通へ」と振り分けて助言できる。引けなくても会話は続ける。
+   */
+  const submissionSet: SetDocument[] = ownDoc
+    ? await findSubmissionSet({
+        uid,
+        universityId: body.universityId,
+        facultyId: body.facultyId,
+        type: ownDoc.type,
+        customName: ownDoc.customName,
+        excludeId: body.docId ?? undefined,
+      }).catch((err) => {
+        console.warn(
+          "[documents/section-coach] submission set fetch failed:",
+          err
+        );
+        return [] as SetDocument[];
+      })
+    : [];
+
   const historyMessages: DocumentCoachMessage[] = existing?.messages ?? [];
   const trimmedHistory = historyMessages.slice(-MAX_HISTORY_TURNS * 2);
   const turnCount = Math.floor(trimmedHistory.length / 2) + 1;
@@ -201,13 +250,18 @@ export async function POST(request: NextRequest) {
       .slice(0, 10)
       .map((s) => ({ title: s.title, content: truncate(s.content, 1200) })),
     documentType: body.documentType,
-    documentStructure: getDocumentTemplate(body.documentType ?? "")?.sampleStructure,
+    documentStructure: getDocumentTemplate(body.documentType ?? "")
+      ?.sampleStructure,
     universityName,
     facultyName,
     admissionPolicy,
     selfAnalysis,
     activities,
     savedVersions,
+    submissionSet:
+      ownDoc && submissionSet.length > 0
+        ? { own: ownDoc, others: submissionSet }
+        : undefined,
     turnCount,
   });
 
