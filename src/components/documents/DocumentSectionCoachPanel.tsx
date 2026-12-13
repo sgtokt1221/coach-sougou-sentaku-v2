@@ -195,9 +195,11 @@ function PanelBody({
 
   // 末尾スクロール
   useEffect(() => {
+    // まだ話していないときは大きなオーブと問いかけを上から見せる
+    const talked = !!current?.messages?.some((m) => m.role === "user");
     scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
+      top: talked ? scrollRef.current.scrollHeight : 0,
+      behavior: talked ? "smooth" : "auto",
     });
   }, [current?.messages, sending]);
 
