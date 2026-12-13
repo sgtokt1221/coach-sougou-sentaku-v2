@@ -1595,12 +1595,17 @@ button.coach-orb-rest {
 }
 
 /* ─── Mobile visual viewport / keyboard composition ─── */
-@media (max-width: 1023px) {
-  /* iOS Safari は入力フォーカス時に visual viewport 自体を上へパンする。
-     shell をその可視領域へ追従させ、画面下半分に空白が残る状態を防ぐ。 */
+/* iOS Safari は入力フォーカス時に visual viewport 自体を上へパンする。
+   shell をその可視領域へ追従させ、画面下半分に空白が残る状態を防ぐ。
+   iPad の横向き（幅 1024 以上）も同じくパンするので、指で触る端末は幅を問わず追従させる
+   （幅だけで分けていたら、iPad 横で入力すると画面の大半が白くなった）。 */
+@media (max-width: 1023px), (pointer: coarse) {
   [data-app-layout] {
     transform: translate3d(0, var(--vv-offset-top, 0px), 0);
   }
+}
+
+@media (max-width: 1023px) {
 
   /* チャット入力中は補助情報を畳み、直近の会話に高さを戻す。 */
   html[data-keyboard-open="true"] [data-keyboard-hide] {
