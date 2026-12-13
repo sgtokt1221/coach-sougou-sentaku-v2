@@ -165,9 +165,9 @@ export default function DocumentEditorPage() {
     if (!doc || commentsMarkedRef.current) return;
     if (!(doc.inlineComments ?? []).some((c) => !c.read)) return;
     commentsMarkedRef.current = true;
-    void authFetch(`/api/documents/${id}/comments/read`, { method: "POST" }).catch(
-      () => {}
-    );
+    void authFetch(`/api/documents/${id}/comments/read`, {
+      method: "POST",
+    }).catch(() => {});
   }, [doc, id]);
   /** 画面が読んだ本文の版（contentRev）。本文を送るときに添え、古い画面の上書きを断らせる */
   const contentRevRef = useRef(0);
@@ -307,8 +307,12 @@ export default function DocumentEditorPage() {
       });
       if (res.status === 409) setContentConflict(true);
       if (res.ok) {
-        const data = (await res.clone().json().catch(() => null)) as { contentRev?: number } | null;
-        if (typeof data?.contentRev === "number") contentRevRef.current = data.contentRev;
+        const data = (await res
+          .clone()
+          .json()
+          .catch(() => null)) as { contentRev?: number } | null;
+        if (typeof data?.contentRev === "number")
+          contentRevRef.current = data.contentRev;
       }
       return res;
     },
@@ -781,50 +785,65 @@ export default function DocumentEditorPage() {
   }
 
   const reviewStale = reviewedContent !== null && reviewedContent !== content;
+  /** 添削した本文が今の本文と違うとき、添削結果の上に出す帯 */
+  const staleReviewedAt = reviewStale
+    ? (reviews.find((r) => r.content === reviewedContent)?.feedbackAt ??
+      doc.feedbackAt ??
+      null)
+    : null;
+  /** 引き出しには「AI添削を実行」がすぐ上にあるので、帯にボタンは付けない */
+  const staleNotice = reviewStale ? (
+    <StaleReviewNotice
+      reviewedAt={staleReviewedAt}
+      reviewedChars={reviewedContent.length}
+    />
+  ) : null;
   /** 差し戻しの理由。チャットに届いた文と同じものを履歴から引く */
   const revisionComment =
     doc.review?.state === "revision_requested"
-      ? [...(doc.reviewHistory ?? [])]
+      ? ([...(doc.reviewHistory ?? [])]
           .reverse()
-          .find((h) => h.action === "revision_requested")?.comment ?? null
+          .find((h) => h.action === "revision_requested")?.comment ?? null)
       : null;
   /** 本文の欄に出す「添削を見る」。添削した本文が分かるときだけ出す */
   const reviewViewProps = {
     onOpenReview:
-      feedback && reviewedContent !== null ? () => setReviewOpen(true) : undefined,
+      feedback && reviewedContent !== null
+        ? () => setReviewOpen(true)
+        : undefined,
   };
   const reviewView =
-      feedback && reviewedContent !== null ? (
-        <DocumentReviewView
-          documentType={doc.type}
-          reviewedText={reviewedContent}
-          feedback={feedback}
-          currentContent={content}
-          onApply={(next) => {
-            setContent(next);
-            toast.success("本文に入れました");
-          }}
-          onGenerateQuestions={async () => {
-            const res = await authFetch(
-              `/api/documents/${id}/interview-questions`,
-              { method: "POST" }
-            );
-            if (!res.ok) {
-              const err = await res.json().catch(() => ({}));
-              toast.error(err?.error || "質問を作れませんでした");
-              return null;
-            }
-            const { questions } = await res.json();
-            setFeedback((prev) =>
-              prev ? { ...prev, interviewQuestions: questions } : prev
-            );
-            return questions;
-          }}
-          practiceHref="/student/interview/new"
-          digest
-          companionHref={(companionId) => `/student/documents/${companionId}`}
-        />
-      ) : null;
+    feedback && reviewedContent !== null ? (
+      <DocumentReviewView
+        documentType={doc.type}
+        reviewedText={reviewedContent}
+        feedback={feedback}
+        currentContent={content}
+        onApply={(next) => {
+          setContent(next);
+          toast.success("本文に入れました");
+        }}
+        onGenerateQuestions={async () => {
+          const res = await authFetch(
+            `/api/documents/${id}/interview-questions`,
+            { method: "POST" }
+          );
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            toast.error(err?.error || "質問を作れませんでした");
+            return null;
+          }
+          const { questions } = await res.json();
+          setFeedback((prev) =>
+            prev ? { ...prev, interviewQuestions: questions } : prev
+          );
+          return questions;
+        }}
+        practiceHref="/student/interview/new"
+        digest
+        companionHref={(companionId) => `/student/documents/${companionId}`}
+      />
+    ) : null;
 
   async function saveTitle() {
     setEditingTitle(false);
@@ -846,7 +865,10 @@ export default function DocumentEditorPage() {
   }
 
   /** 独自の書類の名前と、募集要項の設問を保存する。下書き・添削・書き分けはこの設問に沿う */
-  async function saveBrief(patch: { customName?: string; question: string }): Promise<boolean> {
+  async function saveBrief(patch: {
+    customName?: string;
+    question: string;
+  }): Promise<boolean> {
     if (!doc) return false;
     try {
       const res = await authFetch(`/api/documents/${id}`, {
@@ -946,7 +968,11 @@ export default function DocumentEditorPage() {
           aria-pressed={!!doc.submissionPlanned}
           className="min-h-11 w-full shrink-0 gap-1.5 sm:w-auto"
         >
-          {doc.submissionPlanned ? <Check className="size-4" /> : <Send className="size-4" />}
+          {doc.submissionPlanned ? (
+            <Check className="size-4" />
+          ) : (
+            <Send className="size-4" />
+          )}
           {doc.submissionPlanned ? "提出予定" : "提出予定にする"}
         </Button>
       </div>
@@ -960,8 +986,14 @@ export default function DocumentEditorPage() {
 
       {contentConflict && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
-          <span>別の画面でより新しい内容が保存されています。この画面の本文は保存されていません。</span>
-          <Button size="sm" variant="outline" onClick={() => void loadDocument({ exact: true })}>
+          <span>
+            別の画面でより新しい内容が保存されています。この画面の本文は保存されていません。
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void loadDocument({ exact: true })}
+          >
             読み込み直す
           </Button>
         </div>
@@ -981,10 +1013,7 @@ export default function DocumentEditorPage() {
         </div>
       )}
 
-      <TeacherComments
-        inlineComments={doc.inlineComments}
-        content={content}
-      />
+      <TeacherComments inlineComments={doc.inlineComments} content={content} />
       {doc.review?.state === "approved" && (
         <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
           この書類はコーチに承認されました。
@@ -1046,6 +1075,7 @@ export default function DocumentEditorPage() {
           aiChecking={aiChecking}
           onAiCheck={handleAiCheck}
           currentWordCount={wordCount}
+          staleNotice={staleNotice}
           rewriteInstruction={rewriteInstruction}
           setRewriteInstruction={setRewriteInstruction}
           rewriting={rewriting}
@@ -1134,14 +1164,18 @@ export default function DocumentEditorPage() {
           <DialogHeader className="px-4 pt-4 pr-12 sm:px-6">
             <DialogTitle className="flex flex-wrap items-baseline gap-x-3 text-base font-bold">
               {typeLabel}の添削
-              {reviewStale && (
-                <span className="text-muted-foreground text-xs font-normal">
-                  添削後に書き換えあり
-                </span>
-              )}
             </DialogTitle>
           </DialogHeader>
-          <DialogBody className="px-4 pb-6 sm:px-6">{reviewView}</DialogBody>
+          <DialogBody className="space-y-4 px-4 pb-6 sm:px-6">
+            {reviewStale && (
+              <StaleReviewNotice
+                reviewedAt={staleReviewedAt}
+                reviewedChars={reviewedContent.length}
+                review={{ reviewing, onReview: handleReview }}
+              />
+            )}
+            {reviewView}
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
@@ -1169,6 +1203,7 @@ export default function DocumentEditorPage() {
               aiChecking={aiChecking}
               onAiCheck={handleAiCheck}
               currentWordCount={wordCount}
+              staleNotice={staleNotice}
               rewriteInstruction={rewriteInstruction}
               setRewriteInstruction={setRewriteInstruction}
               rewriting={rewriting}
@@ -1187,7 +1222,7 @@ export default function DocumentEditorPage() {
                       setReason: setAlternativeReason,
                       busy: alternativeBusy,
                       remaining: alternativeRemaining(doc.alternativeUsage),
-                          onCreate: handleAlternative,
+                      onCreate: handleAlternative,
                     }
                   : null
               }
@@ -1408,6 +1443,7 @@ function ReviewPanel({
   aiChecking,
   onAiCheck,
   currentWordCount,
+  staleNotice,
   rewriteInstruction,
   setRewriteInstruction,
   rewriting,
@@ -1439,6 +1475,8 @@ function ReviewPanel({
   aiChecking: boolean;
   onAiCheck: () => void;
   currentWordCount: number;
+  /** 前の本文の添削を出しているときの帯 */
+  staleNotice: React.ReactNode;
   rewriteInstruction: string;
   setRewriteInstruction: (v: string) => void;
   rewriting: boolean;
@@ -1518,6 +1556,7 @@ function ReviewPanel({
           {feedback && (
             <>
               <Separator />
+              {staleNotice}
               {/* 軸ごとの点だけだと「結局どうなのか」が読めないので、
                   総合点と判定を先に出す */}
               <DocumentTotalScoreCard
@@ -1993,7 +2032,8 @@ function TeacherComments({
 }) {
   /** 開いた時点で未読だったもの。既読にしたあと読み直しても、この画面では印を残す */
   const [unread] = useState(
-    () => new Set((inlineComments ?? []).filter((c) => !c.read).map((c) => c.id))
+    () =>
+      new Set((inlineComments ?? []).filter((c) => !c.read).map((c) => c.id))
   );
   const list = inlineComments ?? [];
   if (list.length === 0) return null;
@@ -2003,7 +2043,9 @@ function TeacherComments({
     const start = content.indexOf(quote);
     if (start < 0) return;
     const el = Array.from(
-      document.querySelectorAll<HTMLTextAreaElement>("textarea[data-document-body]")
+      document.querySelectorAll<HTMLTextAreaElement>(
+        "textarea[data-document-body]"
+      )
     ).find((t) => t.offsetParent !== null);
     if (!el) return;
     el.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -2011,7 +2053,18 @@ function TeacherComments({
     // 引用の手前までの高さを測り、その少し上を欄の先頭にする
     const style = window.getComputedStyle(el);
     const mirror = document.createElement("div");
-    for (const k of ["fontFamily", "fontSize", "lineHeight", "letterSpacing", "paddingLeft", "paddingRight", "paddingTop", "borderLeftWidth", "borderRightWidth", "boxSizing"] as const) {
+    for (const k of [
+      "fontFamily",
+      "fontSize",
+      "lineHeight",
+      "letterSpacing",
+      "paddingLeft",
+      "paddingRight",
+      "paddingTop",
+      "borderLeftWidth",
+      "borderRightWidth",
+      "boxSizing",
+    ] as const) {
       mirror.style[k] = style[k];
     }
     mirror.style.width = `${el.clientWidth}px`;
@@ -2029,7 +2082,10 @@ function TeacherComments({
   }
 
   return (
-    <section data-tool="comments" className="space-y-2 rounded-xl bg-teal-50 p-3 dark:bg-teal-950/30">
+    <section
+      data-tool="comments"
+      className="space-y-2 rounded-xl bg-teal-50 p-3 dark:bg-teal-950/30"
+    >
       <h2 className="flex items-center gap-2 text-sm font-bold text-teal-800 dark:text-teal-200">
         <MessageSquare className="size-4" />
         先生からのコメント
@@ -2048,7 +2104,10 @@ function TeacherComments({
               >
                 <span className="flex items-center gap-2 text-xs font-semibold text-teal-700 dark:text-teal-300">
                   {unread.has(c.id) && (
-                    <span className="size-2 rounded-full bg-rose-500" aria-label="未読" />
+                    <span
+                      className="size-2 rounded-full bg-rose-500"
+                      aria-label="未読"
+                    />
                   )}
                   {c.createdByName}
                   {!found && (
@@ -2059,12 +2118,16 @@ function TeacherComments({
                 </span>
                 <span
                   className={`mt-1 line-clamp-2 block rounded px-2 py-1 text-xs ${
-                    found ? "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" : "bg-muted text-muted-foreground line-through"
+                    found
+                      ? "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100"
+                      : "bg-muted text-muted-foreground line-through"
                   }`}
                 >
                   「{c.quote}」
                 </span>
-                <span className="mt-1.5 block text-sm whitespace-pre-wrap">{c.comment}</span>
+                <span className="mt-1.5 block text-sm whitespace-pre-wrap">
+                  {c.comment}
+                </span>
               </button>
             </li>
           );
@@ -2281,3 +2344,31 @@ interface AlternativeControls {
   onCreate: () => void;
 }
 
+/** 前の本文の添削を出しているときの帯。今の本文で添削し直せる */
+function StaleReviewNotice({
+  reviewedAt,
+  reviewedChars,
+  review,
+}: {
+  reviewedAt: string | null;
+  reviewedChars: number;
+  review?: { reviewing: boolean; onReview: () => void };
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-amber-100 px-3 py-2.5 text-amber-950 dark:bg-amber-900/40 dark:text-amber-100">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">前の本文の添削です</p>
+        <p className="text-xs">
+          {reviewedAt ? `${formatVersionDate(reviewedAt)}・` : ""}
+          {reviewedChars}字
+        </p>
+      </div>
+      {review && (
+        <Button size="sm" onClick={review.onReview} disabled={review.reviewing}>
+          <Sparkles className="mr-1.5 size-4" />
+          {review.reviewing ? "添削中..." : "今の本文で添削する"}
+        </Button>
+      )}
+    </div>
+  );
+}
