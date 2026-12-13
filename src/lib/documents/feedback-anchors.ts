@@ -129,22 +129,3 @@ export function applyCorrection(
     content.slice(0, at) + suggestion + content.slice(at + original.length)
   );
 }
-
-/**
- * 1件目の改善点の書き換え例を本文へ入れられるか。書き換え例が元の文を含む（書き足すだけ）ときに限る。
- * 改善点の location は文の一部の引用や別の箇所のことが多く、そのまま置き換えると
- * 本文の文が消える（v10〜v11 の評価で、1件目に例のある 120件中68件がそうだった）。
- * insertable のとき applied は入れた後の本文（今の本文に元の文が無ければ null）。
- */
-export function firstImprovementInsert(
-  feedback: Partial<DocumentFeedback>,
-  currentContent: string
-): { insertable: boolean; applied: string | null } {
-  const first = feedback.improvementDetails?.[0];
-  const insertable =
-    !!first?.example && !!first.location && first.example.includes(first.location.replace(/。$/, ""));
-  return {
-    insertable,
-    applied: insertable ? applyCorrection(currentContent, first!.location, first!.example!) : null,
-  };
-}

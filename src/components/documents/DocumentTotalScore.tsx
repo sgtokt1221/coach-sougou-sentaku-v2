@@ -19,7 +19,7 @@ import {
 export type DocumentScoreInput = Partial<DocumentFeedback> | null | undefined;
 
 /** ランクの色。一覧と詳細で同じ見え方にするため文字色だけ使う */
-export function rankTextClass(rank: string): string {
+function rankTextClass(rank: string): string {
   switch (rank) {
     case "S":
       return "text-amber-600 dark:text-amber-400";

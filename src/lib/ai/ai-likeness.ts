@@ -5,7 +5,6 @@ import { aiLikenessLevel } from "@/lib/types/document";
 import type { DocumentAiLikeness } from "@/lib/types/document";
 import { AI_MODEL_SONNET, AI_PROMPT_VERSIONS } from "@/lib/ai/prompt-versions";
 import { createAnthropic, type AiCaller } from "@/lib/ai/usage";
-import { findLoose } from "@/lib/essay/feedback-anchors";
 
 /** 個別性・テンプレ表現チェックに必要な書類コンテキスト。 */
 export interface AiLikenessContext {
@@ -18,15 +17,6 @@ const AiLikenessOutputSchema = z.object({
   score: z.number().int().min(0).max(100),
   reasons: z.array(z.string().max(1000)).min(1).max(5),
   suggestions: z.array(z.string().max(1000)).min(1).max(5),
-  spots: z
-    .array(
-      z.object({
-        quote: z.string().max(300),
-        reason: z.string().max(1000),
-        suggestion: z.string().max(1000),
-      })
-    )
-    .max(12),
 });
 
 /**
@@ -76,7 +66,6 @@ export async function checkAiLikeness(
     level: aiLikenessLevel(score),
     reasons: parsed.reasons,
     suggestions: parsed.suggestions,
-    spots: parsed.spots.filter((s) => findLoose(content, s.quote) !== null),
     checkedAt: new Date().toISOString(),
     checkedWordCount: content.length,
     aiMetadata: {
