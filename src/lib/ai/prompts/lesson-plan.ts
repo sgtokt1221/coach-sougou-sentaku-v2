@@ -57,6 +57,8 @@ export interface LessonPlanContext {
   }>;
   /** 前回セッション以降に生徒が作成した成果物のサマリー（面接/書類/活動/レポート） */
   recentArtifactsSummary?: string;
+  /** 出願書類（提出予定と前回以降に直したもの。冒頭・添削の点と課題・書き分け）。lesson-plan-documents.ts */
+  documents?: string;
   /** 志望校のアドミッション・ポリシー (上位数校。AP 合致を意識した問い設計に使う) */
   admissionPolicies?: Array<{ name: string; ap: string }>;
   /** 直近10件の提出の平均によるランク/スコア (小論文50点満点・面接40点満点。弱点の裏付けに使う) */
@@ -156,6 +158,10 @@ ${ctx
     ? `\n## 前回のセッション以降に生徒が取り組んだもの (重要・これを踏まえて台本を作る)\n${ctx.recentArtifactsSummary.slice(0, 800)}\n`
     : "";
 
+  const documentsSection = ctx.documents
+    ? `\n## 出願書類 (提出予定と、前回以降に直したもの)\n${ctx.documents.slice(0, 2500)}\n- 書類を扱う回は、添削の「最優先で直すところ」を問いで本人に気づかせる形にする。\n- 同じ大学・学部に提出予定の書類が2通以上あるときは、どの経験・話をどちらの書類に書くか（書き分け）を問いに入れてよい。食い違い（人数・時期など）があれば cautions に書く。\n`
+    : "";
+
   const apSection =
     ctx.admissionPolicies && ctx.admissionPolicies.length > 0
       ? `\n## 志望校のアドミッション・ポリシー (AP 合致を意識して問いを設計する)\n${ctx.admissionPolicies
@@ -231,6 +237,6 @@ ${weakLines}
 
 ## 直近の小論文添削フィードバック (抜粋)
 ${essayLines}
-${apSection}${skillSection}${artifactsSection}${coachSection}${coachingSection}${prevSection}${missedSection}${regeneratedHint}
+${apSection}${skillSection}${artifactsSection}${documentsSection}${coachSection}${coachingSection}${prevSection}${missedSection}${regeneratedHint}
 上記を踏まえ、若手講師がそのまま使える「今日の授業台本」を JSON で出力してください。`;
 }

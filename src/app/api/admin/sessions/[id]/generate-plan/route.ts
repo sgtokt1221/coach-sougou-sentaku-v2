@@ -35,6 +35,7 @@ import type { PracticeQuestion } from "@/lib/types/growth-report";
 import { WEAKNESS_STAGE_LABELS, effectiveWeaknessStage } from "@/lib/types/growth";
 import { loadWeaknessRecords } from "@/lib/growth/weakness-store";
 import { loadCoachingSummary } from "@/lib/coaching/summary-store";
+import { buildLessonPlanDocuments } from "@/lib/sessions/lesson-plan-documents";
 
 export const maxDuration = 60;
 
@@ -164,8 +165,10 @@ export async function POST(
 
   // 前回〜今回の成果物サマリー（面接/書類/活動/成長レポート）をAI入力に追加
   let recentArtifactsSummary: string | undefined;
+  let recentDocIds = new Set<string>();
   try {
     const pa = await getSessionPeriodArtifacts(adminDb, studentId, session);
+    recentDocIds = new Set(pa.artifacts.documents.map((d) => d.id));
     const lines: string[] = [];
     if (pa.artifacts.interviews.length) {
       lines.push(
@@ -186,6 +189,13 @@ export async function POST(
   } catch (err) {
     console.warn("[generate-plan] artifacts summary failed:", err);
   }
+  // 出願書類の中身（提出予定と、前回以降に直したもの）。添削の課題・書き分けまで渡す
+  const documents = await buildLessonPlanDocuments(adminDb, studentId, recentDocIds).catch(
+    (err) => {
+      console.warn("[generate-plan] documents failed:", err);
+      return undefined;
+    }
+  );
   const recentCoachDialogSnippet =
     coachThreadsSnap && !coachThreadsSnap.empty
       ? (() => {
@@ -258,6 +268,7 @@ export async function POST(
     topWeaknesses.length > 0 ||
     recentEssayFeedback.length > 0 ||
     Boolean(recentArtifactsSummary) ||
+    Boolean(documents) ||
     Boolean(prevSession?.debrief) ||
     Boolean(coachingSummary?.canDo || coachingSummary?.nextSteps);
 
@@ -304,6 +315,7 @@ export async function POST(
         : undefined,
     missedPreps,
     recentArtifactsSummary,
+    documents,
     admissionPolicies,
     latestSkill,
   };

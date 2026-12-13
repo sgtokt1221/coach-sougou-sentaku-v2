@@ -1,4 +1,5 @@
 import type { Session } from "@/lib/types/session";
+import { documentTypeLabel } from "@/lib/documents/kind";
 import { getPreviousSession } from "@/lib/api/session-auth";
 import { toDateSafe, toIsoString } from "@/lib/firebase/timestamp";
 import { calculateRank } from "@/lib/skill-check/rank";
@@ -85,7 +86,8 @@ export async function getSessionPeriodArtifacts(
     await Promise.all([
       adminDb.collection("essays").where("userId", "==", studentId).get().catch(() => null),
       adminDb.collection("interviews").where("userId", "==", studentId).get().catch(() => null),
-      adminDb.collection(`users/${studentId}/documents`).get().catch(() => null),
+      // 書類はトップレベルの documents。users/{生徒}/documents は使われておらず、黙って0件になっていた
+      adminDb.collection("documents").where("userId", "==", studentId).get().catch(() => null),
       adminDb.collection(`users/${studentId}/activities`).get().catch(() => null),
       adminDb.collection(`users/${studentId}/growthReports`).get().catch(() => null),
     ]);
@@ -147,7 +149,7 @@ export async function getSessionPeriodArtifacts(
     .map((d) => ({
       id: d.id as string,
       at: toIsoString(d.updatedAt ?? d.createdAt),
-      label: (d.type as string) || "出願書類",
+      label: documentTypeLabel(d) || "出願書類",
       status: (d.status as string) ?? null,
     }));
 
