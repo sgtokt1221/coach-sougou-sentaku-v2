@@ -16,12 +16,6 @@ import { DocumentImprovements } from "@/components/documents/DocumentImprovement
 import { DocumentReviewView } from "@/components/documents/DocumentReviewView";
 import { DocumentTotalScoreCard } from "@/components/documents/DocumentTotalScore";
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -194,34 +188,14 @@ export default function DocumentEditorPage() {
   /** 添削を読むモーダル。本文の欄とは別に開く */
   const [reviewOpen, setReviewOpen] = useState(false);
   const [showVersions, setShowVersions] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
   /**
-   * ツールバーの道具を開き、その道具のカードまで送る。
-   * 以前はどのボタンも同じ引き出しを先頭で開くだけで、バージョン履歴や
-   * 日本語を整えるカードまで自分でスクロールする必要があった。
+   * いま開いている道具。道具ごとに別の窓で開く（以前は右の引き出しに全部を積んでいて、
+   * 書き換え案と今の本文を横に並べて読めなかった）
    */
+  const [activeTool, setActiveTool] = useState<DocumentToolKey | null>(null);
   function openTool(tool: DocumentToolKey) {
     if (tool === "versions") setShowVersions(true);
-    setToolsOpen(true);
-    // 引き出しは開く動きの途中で中身が描画される。見えている方のカードが現れて
-    // 位置が落ち着くまで待ってから送る（すぐ送ると開く動きに打ち消された）
-    let tries = 0;
-    let lastTop: number | null = null;
-    const tick = () => {
-      const target = Array.from(
-        document.querySelectorAll<HTMLElement>(`[data-tool="${tool}"]`)
-      ).find((el) => el.offsetParent !== null);
-      const top = target
-        ? Math.round(target.getBoundingClientRect().left)
-        : null;
-      if (target && top === lastTop) {
-        target.scrollIntoView({ block: "start" });
-        return;
-      }
-      lastTop = top;
-      if (++tries < 20) window.setTimeout(tick, 80);
-    };
-    window.setTimeout(tick, 80);
+    setActiveTool(tool);
   }
   const [aiLikeness, setAiLikeness] = useState<DocumentAiLikeness | null>(null);
 
@@ -438,7 +412,7 @@ export default function DocumentEditorPage() {
           );
         }
         setReviewOpen(true);
-        setToolsOpen(false);
+        setActiveTool(null);
       } else {
         const err = await res.json().catch(() => ({}));
         toast.error(err?.error || "AI添削に失敗しました");
@@ -504,11 +478,10 @@ export default function DocumentEditorPage() {
 
   /**
    * AIコーチの助言のとおりに書き換える。
-   * コーチは左、書き換え案は右の道具パネルにあるので、気づかれないまま
-   * 眠らないよう、こちらから開く。
+   * 書き換え案は道具の窓に出るので、気づかれないまま眠らないよう、こちらから開く。
    */
   async function handleCoachRewrite(instruction: string) {
-    setToolsOpen(true);
+    setActiveTool("rewrite");
     await handleRewrite(instruction);
     toast.info("書き換え案を出しました。確かめてから置き換えてください");
   }
@@ -1145,16 +1118,27 @@ export default function DocumentEditorPage() {
         </DialogContent>
       </Dialog>
 
-      <Sheet open={toolsOpen} onOpenChange={setToolsOpen}>
-        <SheetContent
-          side="right"
-          className="w-full data-[side=right]:sm:max-w-md"
+      <Dialog
+        open={activeTool !== null}
+        onOpenChange={(open) => {
+          if (!open) setActiveTool(null);
+        }}
+      >
+        {/* 案と今の本文を並べる道具は広く取る。スマホは全画面。コーチのつまみ（z-60）より上に出す */}
+        <DialogContent
+          className={`bg-muted z-[70] h-[var(--vvh,100dvh)] max-h-none max-w-full rounded-none p-0 pt-[var(--app-safe-top)] sm:h-auto sm:max-h-[calc(var(--vvh,100dvh)-2rem)] sm:rounded-xl sm:pt-0 ${
+            activeTool === "rewrite" || activeTool === "naturalize" || activeTool === "versions"
+              ? "sm:max-w-5xl"
+              : "sm:max-w-xl"
+          }`}
         >
-          <SheetHeader>
-            <SheetTitle>AIツール</SheetTitle>
-          </SheetHeader>
-          <div className="space-y-4 px-4 pb-6">
+          <DialogHeader className="sr-only">
+            <DialogTitle>{activeTool ? DOCUMENT_TOOL_LABELS[activeTool] : ""}</DialogTitle>
+          </DialogHeader>
+          <DialogBody className="px-4 pt-12 pb-6 sm:px-6 sm:pt-6">
+            {activeTool && (
             <ReviewPanel
+              only={activeTool}
               documentType={doc.type}
               feedback={feedback}
               reviewing={reviewing}
@@ -1195,14 +1179,15 @@ export default function DocumentEditorPage() {
                 reviewedContent !== null
                   ? () => {
                       setReviewOpen(true);
-                      setToolsOpen(false);
+                      setActiveTool(null);
                     }
                   : undefined
               }
             />
-          </div>
-        </SheetContent>
-      </Sheet>
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={submitGateOpen} onOpenChange={setSubmitGateOpen}>
         <DialogContent>
@@ -1394,6 +1379,7 @@ function EditorPanel({
 }
 
 function ReviewPanel({
+  only,
   documentType,
   feedback,
   reviewing,
@@ -1458,7 +1444,10 @@ function ReviewPanel({
   onShowInText?: () => void;
   /** 「別の案」。AI で作った下書きのときだけ渡す */
   alternative?: AlternativeControls | null;
+  /** この道具だけを出す（道具の窓）。無ければ全部（スマホの引き出し） */
+  only?: DocumentToolKey;
 }) {
+  const show = (key: DocumentToolKey) => !only || only === key;
   /** 中身を開いている版。1つずつ開く */
   const [openVersionId, setOpenVersionId] = useState<string | null>(null);
   const scoreLayout = documentScoreLayout(feedback, documentType);
@@ -1492,6 +1481,8 @@ function ReviewPanel({
   }, [versions, reviews]);
   return (
     <div className="space-y-4">
+      {show("review") && (
+        <>
       {/* AI Review */}
       <Card data-tool="review">
         <CardHeader className="pb-3">
@@ -1605,6 +1596,10 @@ function ReviewPanel({
         </CardContent>
       </Card>
 
+        </>
+      )}
+      {show("rewrite") && (
+        <>
       {/* AIで書き直す（指示どおりの書き換えと、理由を選ぶ「別の案」を1つにまとめた） */}
       <Card data-tool="rewrite">
         <CardHeader className="pb-3">
@@ -1687,6 +1682,10 @@ function ReviewPanel({
         </CardContent>
       </Card>
 
+        </>
+      )}
+      {show("naturalize") && (
+        <>
       <NaturalizeCard
         currentContent={currentContent}
         contentEmpty={contentEmpty}
@@ -1698,6 +1697,10 @@ function ReviewPanel({
         onDiscard={onDiscardRewrite}
       />
 
+        </>
+      )}
+      {show("likeness") && (
+        <>
       {/* 個別性・テンプレ表現チェック */}
       <Card data-tool="likeness">
         <CardHeader className="pb-3">
@@ -1792,8 +1795,13 @@ function ReviewPanel({
         </CardContent>
       </Card>
 
+        </>
+      )}
       {/* Version History */}
-      {historyRows.length > 0 && (
+      {only === "versions" && historyRows.length === 0 && (
+        <p className="text-muted-foreground py-8 text-center text-sm">まだ前の版はありません</p>
+      )}
+      {show("versions") && historyRows.length > 0 && (
         <Card data-tool="versions">
           <CardHeader className="pb-3">
             <button
@@ -1916,6 +1924,15 @@ type DocumentToolKey =
   | "naturalize"
   | "likeness"
   | "versions";
+
+/** 道具の名前。窓の見出し（読み上げ用）に使う */
+const DOCUMENT_TOOL_LABELS: Record<DocumentToolKey, string> = {
+  review: "AI添削",
+  rewrite: "AIで書き直す",
+  naturalize: "自然な日本語に整える",
+  likeness: "個別性・テンプレ表現チェック",
+  versions: "バージョン履歴",
+};
 
 function DocumentToolbar({
   onOpen,
@@ -2233,40 +2250,42 @@ function RewritePreview({
   onApply: () => void;
   onDiscard: () => void;
 }) {
-  const [showCurrent, setShowCurrent] = useState(false);
   return (
     <>
       <Separator />
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-medium">書き換え案</p>
-          <span className="text-muted-foreground text-xs tabular-nums">
-            {currentContent.length}字 → {rewritten.length}字
-          </span>
-        </div>
-        <div className="bg-muted/50 max-h-80 overflow-y-auto rounded-md p-3 text-sm leading-relaxed whitespace-pre-wrap">
-          {rewritten}
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowCurrent((v) => !v)}
-          className="text-muted-foreground hover:text-foreground text-xs underline underline-offset-2"
-        >
-          {showCurrent ? "今の本文を閉じる" : "今の本文と比べる"}
-        </button>
-        {showCurrent && (
-          <div className="max-h-60 overflow-y-auto rounded-md border p-3 text-xs leading-relaxed whitespace-pre-wrap">
+      {/* 今の本文と案を左右に並べて読み比べる（狭い画面では上下） */}
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-muted-foreground text-sm font-medium">今の本文</p>
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {currentContent.length}字
+            </span>
+          </div>
+          <div className="bg-card max-h-[55dvh] overflow-y-auto rounded-md p-3 text-sm leading-relaxed whitespace-pre-wrap">
             {currentContent}
           </div>
-        )}
-        <div className="flex gap-2">
-          <Button size="sm" className="flex-1" onClick={onApply}>
-            この内容で置き換える
-          </Button>
-          <Button size="sm" variant="outline" onClick={onDiscard}>
-            やめる
-          </Button>
         </div>
+        {/* スマホ（上下）では案を先に出す */}
+        <div className="order-first space-y-1.5 md:order-none">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-bold">書き換え案</p>
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {rewritten.length}字
+            </span>
+          </div>
+          <div className="bg-primary/5 max-h-[55dvh] overflow-y-auto rounded-md p-3 text-sm leading-relaxed whitespace-pre-wrap">
+            {rewritten}
+          </div>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <Button className="min-h-11 flex-1" onClick={onApply}>
+          この内容で置き換える
+        </Button>
+        <Button variant="outline" className="min-h-11" onClick={onDiscard}>
+          やめる
+        </Button>
       </div>
     </>
   );
