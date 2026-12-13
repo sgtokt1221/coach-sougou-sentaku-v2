@@ -10,11 +10,14 @@ import { IncomingCallModal } from "@/components/call/IncomingCallModal";
 import { LessonPresenceBanner } from "@/components/sessions/LessonPresenceBanner";
 import { getAppLayoutMode } from "@/lib/ui/app-layout-mode";
 import { cn } from "@/lib/utils";
+import { ArrowLeftToLine, ArrowRightToLine } from "lucide-react";
+import { setSidebarCollapsed, useSidebarCollapsed } from "@/lib/ui/sidebar-collapsed";
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const mode = getAppLayoutMode(pathname);
   const mainRef = useRef<HTMLElement>(null);
+  const sidebarCollapsed = useSidebarCollapsed();
 
   // スクロールするのは window でなく main。main は画面をまたいで残るので、
   // Next.js の遷移では前の画面のスクロール位置がそのまま残り、次の画面が途中から
@@ -44,6 +47,19 @@ export function AppLayout({ children }: { children: ReactNode }) {
       {/* 着信。アプリを開いている間はここで鳴る（プッシュ通知は閉じているときの補助） */}
       <IncomingCallModal />
       <Sidebar />
+      {/* PC: 左メニューの境目に置く開閉のつまみ。畳むと画面の左端に残る */}
+      <button
+        type="button"
+        onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+        aria-label={sidebarCollapsed ? "メニューを開く" : "メニューを閉じる"}
+        title={sidebarCollapsed ? "メニューを開く" : "メニューを閉じる"}
+        className={cn(
+          "bg-card text-muted-foreground hover:text-foreground hover:bg-accent fixed top-1/2 z-30 hidden h-11 w-6 -translate-y-1/2 items-center justify-center border shadow-sm transition-colors lg:flex",
+          sidebarCollapsed ? "left-0 rounded-r-md border-l-0" : "left-64 -translate-x-1/2 rounded-md"
+        )}
+      >
+        {sidebarCollapsed ? <ArrowRightToLine className="size-3.5" /> : <ArrowLeftToLine className="size-3.5" />}
+      </button>
       {/* min-h-0 / min-w-0 で overflow がこのコンテナ〜main へ確実に伝播するようにする */}
       <div
         data-app-scroll
