@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
+import { useSidebarCollapsed } from "@/lib/ui/sidebar-collapsed";
 import { FeedbackBadge } from "@/components/student/FeedbackBadge";
 import { SelfAnalysisBadge } from "@/components/student/IncompleteStepBadge";
 import { HomeworkBadge } from "@/components/student/HomeworkBadge";
@@ -333,6 +334,7 @@ function filterNavByPlan(
 export function Sidebar() {
   const pathname = usePathname();
   const { userProfile } = useAuth();
+  const collapsed = useSidebarCollapsed();
 
   const navGroups = (() => {
     if (userProfile?.role === "superadmin") {
@@ -350,7 +352,10 @@ export function Sidebar() {
   return (
     <aside
       data-app-chrome="sidebar"
-      className="hidden h-full w-64 flex-col border-r border-sidebar-border bg-sidebar lg:flex"
+      className={cn(
+        "hidden h-full w-64 flex-col border-r border-sidebar-border bg-sidebar",
+        !collapsed && "lg:flex"
+      )}
     >
       {/* Logo */}
       <div className="flex h-16 items-center border-b border-sidebar-border px-5 hover:bg-sidebar-accent/10 transition-all duration-200 group">

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -17,9 +17,11 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useAuth } from "@/contexts/AuthContext";
 import { signOutUser } from "@/lib/firebase/auth";
 import { MobileMenuContent } from "./MobileMenuContent";
+import { setSidebarCollapsed, useSidebarCollapsed } from "@/lib/ui/sidebar-collapsed";
 
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const sidebarCollapsed = useSidebarCollapsed();
   const { user, userProfile } = useAuth();
   const pathname = usePathname();
   // スーパー管理者が管理者になり替わる導線は廃止した。
@@ -73,6 +75,17 @@ export function Header() {
         aria-label="メニューを開く"
       >
         <Menu className="size-5" />
+      </Button>
+      {/* PC: 左メニューを畳んで画面を広く使う */}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="hidden size-11 lg:inline-flex"
+        onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+        aria-label={sidebarCollapsed ? "メニューを開く" : "メニューを閉じる"}
+        title={sidebarCollapsed ? "メニューを開く" : "メニューを閉じる"}
+      >
+        {sidebarCollapsed ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
       </Button>
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" showCloseButton className="w-[85vw] sm:w-[360px] p-0">
