@@ -655,7 +655,9 @@ export default function NewDocumentPage() {
       case 2:
         return writingMode !== null;
       case 3:
-        return true;
+        return plan.every(
+          (item) => item.type !== CUSTOM_DOCUMENT_TYPE || item.question.trim() !== ""
+        );
       case 4:
         return !!draftResult;
       default:
@@ -1088,7 +1090,7 @@ export default function NewDocumentPage() {
 
           {plan.length > 0 && (
             <div className="space-y-4">
-              {plan.map((item) => (
+              {plan.filter((item) => item.type === CUSTOM_DOCUMENT_TYPE).map((item) => (
                 <PlanItemFields
                   key={item.key}
                   item={item}
@@ -1283,48 +1285,47 @@ export default function NewDocumentPage() {
           />
 
           <div className="space-y-3">
-            <Label htmlFor="wordCount" className="text-base font-bold">
-              目標文字数
-            </Label>
-            <p className="text-muted-foreground text-sm" id="wordCountHelp">
-              {TARGET_WORD_COUNT_MIN}〜{TARGET_WORD_COUNT_MAX}
-              字。AIはこの字数の90〜110%で下書きを書きます。
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              {bundleMode && plan[0] && (
-                <Label htmlFor="wordCount" className="min-w-32 text-base">
-                  {documentTypeLabel(plan[0])}
-                </Label>
-              )}
-              <Input
-                id="wordCount"
-                inputMode="numeric"
-                aria-describedby="wordCountHelp"
-                value={wordCountInput}
-                onChange={(e) =>
-                  setWordCountInput(
-                    e.target.value
-                      .replace(/[^0-9０-９]/g, "")
-                      .replace(/[０-９]/g, (d) =>
-                        String.fromCharCode(d.charCodeAt(0) - 0xfee0)
-                      )
-                  )
-                }
-                onBlur={commitWordCount}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") commitWordCount();
-                }}
-                className="bg-card h-11 w-32 text-base tabular-nums md:text-base"
-              />
-              <span className="text-base">字</span>
-            </div>
-            {plan.slice(1).map((item) => (
-              <BundleWordCount
+            {plan.map((item, i) => (
+              <PlanItemSpec
                 key={item.key}
                 item={item}
-                onCommit={(n) =>
-                  setPlan((prev) =>
-                    prev.map((p) => (p.key === item.key ? { ...p, targetWordCount: n } : p))
+                onChange={(next) =>
+                  setPlan((prev) => prev.map((p) => (p.key === item.key ? next : p)))
+                }
+                wordCount={
+                  i === 0 ? (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="wordCount"
+                        inputMode="numeric"
+                        aria-label={`${documentTypeLabel(item)}の目標文字数`}
+                        value={wordCountInput}
+                        onChange={(e) =>
+                          setWordCountInput(
+                            e.target.value
+                              .replace(/[^0-9０-９]/g, "")
+                              .replace(/[０-９]/g, (d) =>
+                                String.fromCharCode(d.charCodeAt(0) - 0xfee0)
+                              )
+                          )
+                        }
+                        onBlur={commitWordCount}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") commitWordCount();
+                        }}
+                        className="bg-card h-11 w-24 text-right text-base tabular-nums md:text-base"
+                      />
+                      <span className="text-base">字</span>
+                    </div>
+                  ) : (
+                    <BundleWordCount
+                      item={item}
+                      onCommit={(n) =>
+                        setPlan((prev) =>
+                          prev.map((p) => (p.key === item.key ? { ...p, targetWordCount: n } : p))
+                        )
+                      }
+                    />
                   )
                 }
               />
@@ -1829,17 +1830,17 @@ function isDuplicateSlot(plan: PlanItem[], item: PlanItem): boolean {
   return plan.filter((p) => submissionSlotKey(p) === key).length > 1;
 }
 
-/** 独自の書類は名前と設問が要る。同じ名前の独自の書類は2通作れない（提出予定が1通に決まらない） */
+/** 独自の書類は名前が要る（設問は字数の手順で入れる）。同じ名前の独自の書類は2通作れない（提出予定が1通に決まらない） */
 function planIsValid(plan: PlanItem[]): boolean {
   if (plan.length === 0) return false;
   return plan.every(
     (item) =>
       item.type !== CUSTOM_DOCUMENT_TYPE ||
-      (item.customName.trim() !== "" && item.question.trim() !== "" && !isDuplicateSlot(plan, item))
+      (item.customName.trim() !== "" && !isDuplicateSlot(plan, item))
   );
 }
 
-/** 選んだ書類1通分の入力欄（独自の書類は名前と設問、ほかは設問だけ） */
+/** 独自の書類1通分の名前の欄（設問は字数の手順で入れる） */
 function PlanItemFields({
   item,
   duplicate,
@@ -1879,6 +1880,27 @@ function PlanItemFields({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** 手順「字数と書く内容」の書類1通分: 名前と字数を1行に、その下に設問 */
+function PlanItemSpec({
+  item,
+  wordCount,
+  onChange,
+}: {
+  item: PlanItem;
+  wordCount: React.ReactNode;
+  onChange: (next: PlanItem) => void;
+}) {
+  const isCustom = item.type === CUSTOM_DOCUMENT_TYPE;
+  return (
+    <div className="bg-muted space-y-3 rounded-xl px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-base font-bold">{documentTypeLabel(item)}</span>
+        {wordCount}
+      </div>
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <Label htmlFor={`${item.key}-question`}>募集要項の設問</Label>
@@ -1915,14 +1937,10 @@ function BundleWordCount({
     setValue(String(next));
     onCommit(next);
   };
-  const id = `${item.key}-words`;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Label htmlFor={id} className="min-w-32 text-base">
-        {documentTypeLabel(item)}
-      </Label>
+    <div className="flex items-center gap-2">
       <Input
-        id={id}
+        aria-label={`${documentTypeLabel(item)}の目標文字数`}
         inputMode="numeric"
         value={value}
         onChange={(e) =>
@@ -1936,7 +1954,7 @@ function BundleWordCount({
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();
         }}
-        className="bg-card h-11 w-32 text-base tabular-nums md:text-base"
+        className="bg-card h-11 w-24 text-right text-base tabular-nums md:text-base"
       />
       <span className="text-base">字</span>
     </div>
