@@ -14,6 +14,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MobileSlideOverPanel } from "@/components/shared/MobileSlideOverPanel";
+import { CoachHeader } from "@/components/coach/CoachChrome";
 import {
   Select,
   SelectContent,
@@ -234,7 +235,8 @@ export function EssayCoachPanelBody({
   );
 
   return (
-    <Card className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl">
+    <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden rounded-xl py-0">
+      <CoachHeader />
       {/* 主要タブ (大きく表示) 資料 ↔ AIコーチ */}
       <div className="bg-muted/30 flex items-center gap-1 border-b p-1.5">
         {primaryTabs.map(({ id, label, Icon }) => (

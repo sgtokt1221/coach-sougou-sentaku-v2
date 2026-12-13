@@ -4,7 +4,6 @@ import { LoadingDots } from "@/components/ui/loading-dots";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MessageSquare,
-  Send,
   Loader2,
   Sparkles,
   CornerDownLeft,
@@ -13,7 +12,6 @@ import {
   Wand2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { MobileSlideOverPanel } from "@/components/shared/MobileSlideOverPanel";
 import { authFetch } from "@/lib/api/client";
 import { stripSuggestion } from "@/lib/ai/prompts/document-coach";
@@ -27,7 +25,11 @@ import type {
 } from "@/lib/types/document-coach";
 import { usePersistentDraft } from "@/hooks/usePersistentDraft";
 import { DraftSaveIndicator } from "@/components/shared/DraftSaveIndicator";
-import { useAutoGrowTextarea } from "@/hooks/useAutoGrowTextarea";
+import {
+  CoachComposer,
+  CoachHeader,
+  CoachIntro,
+} from "@/components/coach/CoachChrome";
 
 const OPENING_MESSAGE: DocumentCoachMessage = {
   role: "assistant",
@@ -41,6 +43,13 @@ function draftKeyPart(value: string): string {
 }
 
 /** 参照タブ定義（コーチ対話 / AP / 自己分析）。小論文添削コーチと揃える。 */
+/** 話す前に並べる、よく使う相談 */
+const DOC_COACH_PROMPTS = [
+  "何から書けばいい？",
+  "この段落の弱いところは？",
+  "APとつながってる？",
+] as const;
+
 const TAB_DEFS = [
   { id: "coach", label: "コーチ", Icon: MessageSquare },
   { id: "ap", label: "AP", Icon: Target },
@@ -137,8 +146,6 @@ function PanelBody({
     >
   >({});
   const [input, setInput] = useState("");
-  // 入力量に合わせて高さを伸ばす（数行書くと見えなくなるのを防ぐ）
-  const inputRef = useAutoGrowTextarea<HTMLTextAreaElement>(input);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // 参照タブ。コーチ(対話) / AP / 自己分析 を小論文添削コーチと同様に切り替える
@@ -368,39 +375,12 @@ function PanelBody({
     });
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter は改行。送信はボタンか Cmd/Ctrl+Enter（面接・自己分析のチャットと揃える）
-    if (
-      e.key === "Enter" &&
-      (e.metaKey || e.ctrlKey) &&
-      !e.nativeEvent.isComposing
-    ) {
-      e.preventDefault();
-      send();
-    }
-  };
+  /** まだ生徒が何も話していない（大きなオーブと問いかけを出す） */
+  const started = !!current?.messages.some((m) => m.role === "user");
 
   return (
     <div className="flex h-full flex-col">
-      {/* ヘッダ: フォーカス中セクション情報 */}
-      <div className="shrink-0 border-b px-3 py-2">
-        <div className="text-muted-foreground flex items-center gap-2 text-xs">
-          <Sparkles className="size-3.5" />
-          <span>AIコーチ</span>
-        </div>
-        {focusedSection ? (
-          <>
-            <p className="mt-1 text-sm font-medium">{focusedSection.title}</p>
-            <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
-              {focusedSection.guidingQuestion}
-            </p>
-          </>
-        ) : (
-          <p className="text-muted-foreground mt-1 text-xs">
-            セクションをクリックして相談を始めてください
-          </p>
-        )}
-      </div>
+      <CoachHeader />
 
       {/* 参照タブ: コーチ / AP / 自己分析（小論文添削コーチと同様に切り替え） */}
       <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1.5">
@@ -442,13 +422,18 @@ function PanelBody({
         }`}
       >
         {!focusedSection && (
-          <div className="text-muted-foreground py-8 text-center text-xs">
-            セクションのテキストエリアをクリックすると、
-            <br />
-            そのセクション専用の対話が始まります。
-          </div>
+          <CoachIntro question="相談したいセクションの本文を押してください" />
+        )}
+        {focusedSection && !started && (
+          <CoachIntro
+            question={focusedSection.guidingQuestion || OPENING_MESSAGE.content}
+            prompts={DOC_COACH_PROMPTS}
+            onPick={setInput}
+            disabled={sending}
+          />
         )}
         {focusedSection &&
+          started &&
           current?.messages.map((m, i) => {
             const displayed =
               m.role === "assistant" ? stripSuggestion(m.content) : m.content;
@@ -501,7 +486,9 @@ function PanelBody({
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
-                onClick={() => handleApply(currentSuggestion, onApplySuggestion)}
+                onClick={() =>
+                  handleApply(currentSuggestion, onApplySuggestion)
+                }
                 className="h-8 gap-1 text-xs"
               >
                 <CornerDownLeft className="size-3.5" />
@@ -555,35 +542,20 @@ function PanelBody({
           activeTab === "coach" ? "" : "hidden"
         }`}
       >
-        <div className="flex items-end gap-2">
-          <Textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              focusedSection
-                ? "このセクションについて相談してください"
-                : "セクションを選んでください"
-            }
-            ref={inputRef}
-            rows={2}
-            className="resize-none text-sm"
-            disabled={sending || !focusedSection}
-          />
-          <Button
-            onClick={send}
-            disabled={!input.trim() || sending || !focusedSection}
-            size="icon"
-            className="shrink-0"
-            aria-label="送信"
-          >
-            {sending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Send className="size-4" />
-            )}
-          </Button>
-        </div>
+        <CoachComposer
+          id="document-coach-input"
+          value={input}
+          onChange={setInput}
+          onSend={send}
+          sending={sending}
+          disabled={!focusedSection}
+          placeholder={
+            focusedSection
+              ? "このセクションについて相談してください"
+              : "セクションを選んでください"
+          }
+          orb={started}
+        />
         {focusedSection && (
           <DraftSaveIndicator
             status={inputDraft.status}

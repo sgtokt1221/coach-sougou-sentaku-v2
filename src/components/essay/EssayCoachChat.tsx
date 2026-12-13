@@ -2,9 +2,6 @@
 
 import { LoadingDots } from "@/components/ui/loading-dots";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Send } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { authFetch } from "@/lib/api/client";
 import type {
   CoachMessage,
@@ -13,7 +10,7 @@ import type {
 } from "@/lib/types/essay-coach";
 import { usePersistentDraft } from "@/hooks/usePersistentDraft";
 import { DraftSaveIndicator } from "@/components/shared/DraftSaveIndicator";
-import { useAutoGrowTextarea } from "@/hooks/useAutoGrowTextarea";
+import { CoachComposer, CoachIntro } from "@/components/coach/CoachChrome";
 
 const OPENING_MESSAGE: CoachMessage = {
   role: "assistant",
@@ -116,8 +113,6 @@ export function EssayCoachChat({
     onThreadChange?.(threadId);
   }, [threadId, onThreadChange]);
   const [input, setInput] = useState("");
-  // 入力量に合わせて高さを伸ばす（数行書くと見えなくなるのを防ぐ）
-  const inputRef = useAutoGrowTextarea<HTMLTextAreaElement>(input);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -258,17 +253,8 @@ export function EssayCoachChat({
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter は改行。送信はボタンか Cmd/Ctrl+Enter（面接・自己分析のチャットと揃える）
-    if (
-      e.key === "Enter" &&
-      (e.metaKey || e.ctrlKey) &&
-      !e.nativeEvent.isComposing
-    ) {
-      e.preventDefault();
-      send();
-    }
-  };
+  /** まだ生徒が何も話していない（大きなオーブと問いかけを出す） */
+  const started = messages.some((m) => m.role === "user");
 
   return (
     <div className="flex h-full flex-col">
@@ -276,22 +262,31 @@ export function EssayCoachChat({
         ref={scrollRef}
         className="flex-1 space-y-3 overflow-y-auto px-3 py-3"
       >
-        {messages.map((m, i) => (
-          <div
-            key={i}
-            className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
-          >
+        {!started && (
+          <CoachIntro
+            question={opening.content}
+            prompts={prompts}
+            onPick={setInput}
+            disabled={sending}
+          />
+        )}
+        {started &&
+          messages.map((m, i) => (
             <div
-              className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap ${
-                m.role === "user"
-                  ? "rounded-br-sm bg-teal-500 text-white"
-                  : "bg-muted text-foreground rounded-bl-sm"
-              }`}
+              key={i}
+              className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
             >
-              {m.content}
+              <div
+                className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap ${
+                  m.role === "user"
+                    ? "rounded-br-sm bg-teal-500 text-white"
+                    : "bg-muted text-foreground rounded-bl-sm"
+                }`}
+              >
+                {m.content}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
         {sending && (
           <div className="flex justify-start">
             <div className="bg-muted text-primary rounded-2xl rounded-bl-sm px-4 py-3">
@@ -306,44 +301,30 @@ export function EssayCoachChat({
         )}
       </div>
       <div className="space-y-2 border-t p-3">
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          {prompts.map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setInput(p)}
-              disabled={sending}
-              className="shrink-0 cursor-pointer rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs whitespace-nowrap text-teal-800 hover:bg-teal-100 disabled:opacity-50"
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-end gap-2">
-          <Textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="ここから何を書けばいい?など、自由に質問してください"
-            ref={inputRef}
-            rows={2}
-            className="resize-none"
-            disabled={sending}
-          />
-          <Button
-            onClick={send}
-            disabled={!input.trim() || sending}
-            size="icon"
-            className="shrink-0 cursor-pointer"
-            aria-label="送信"
-          >
-            {sending ? (
-              <LoadingDots label="送信中" />
-            ) : (
-              <Send className="size-4" />
-            )}
-          </Button>
-        </div>
+        {started && (
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+            {prompts.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setInput(p)}
+                disabled={sending}
+                className="shrink-0 cursor-pointer rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs whitespace-nowrap text-teal-800 hover:bg-teal-100 disabled:opacity-50"
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        )}
+        <CoachComposer
+          id="essay-coach-input"
+          value={input}
+          onChange={setInput}
+          onSend={send}
+          sending={sending}
+          placeholder="ここから何を書けばいい?など、自由に質問してください"
+          orb={started}
+        />
         <DraftSaveIndicator
           status={coachDraft.status}
           lastSavedAt={coachDraft.lastSavedAt}

@@ -4,12 +4,11 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import {
   Lightbulb,
-  Loader2,
-  Send,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { CoachComposer } from "@/components/coach/CoachChrome";
 import { authFetch } from "@/lib/api/client";
 import { db } from "@/lib/firebase/config";
 import {
@@ -92,42 +91,16 @@ function AskBox({
     if (await onSend(q)) setQuestion("");
   }
   return (
-    <div className="flex items-end gap-2">
-      <label htmlFor={id} className="sr-only">
-        {placeholder}
-      </label>
-      <textarea
-        id={id}
-        value={question}
-        maxLength={BOARD_COACH_QUESTION_MAX}
-        onChange={(e) => setQuestion(e.target.value)}
-        onKeyDown={(e) => {
-          if (
-            e.key === "Enter" &&
-            (e.metaKey || e.ctrlKey) &&
-            !e.nativeEvent.isComposing
-          ) {
-            e.preventDefault();
-            void send();
-          }
-        }}
-        rows={2}
-        placeholder={placeholder}
-        className="bg-background min-w-0 flex-1 resize-y rounded-md border px-3 py-2 text-base sm:text-sm"
-      />
-      <Button
-        size="sm"
-        disabled={!question.trim() || sending}
-        onClick={() => void send()}
-      >
-        {sending ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <Send className="size-4" />
-        )}
-        聞く
-      </Button>
-    </div>
+    <CoachComposer
+      id={id}
+      value={question}
+      onChange={setQuestion}
+      onSend={() => void send()}
+      sending={sending}
+      placeholder={placeholder}
+      maxLength={BOARD_COACH_QUESTION_MAX}
+      orb
+    />
   );
 }
 
