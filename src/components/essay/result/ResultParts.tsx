@@ -69,92 +69,95 @@ export function ResultHero({
   const delta = change
     ? Math.round((change.after - change.before) * 10) / 10
     : 0;
+  // 2列にするかは画面でなく置き場の幅で決める（授業の画面の細い列に出しても点が潰れない）
   return (
-    <div className="bg-card grid gap-3 rounded-2xl p-5 shadow-sm lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center lg:gap-6 lg:px-8">
-      <div className="grid gap-3">
-        <div className="flex items-center gap-5">
-          <PopIn delay={0.05}>
-            <RankBadge rank={rank} size="md" />
-          </PopIn>
-          <div className="grid gap-1">
-            <p className="font-bold text-slate-900 tabular-nums dark:text-slate-50">
-              <CountUp value={total} delay={0.2} className="text-4xl" />
-              <span className="text-muted-foreground ml-1 text-lg font-medium">
-                / {max}
+    <div className="@container">
+      <div className="bg-card grid gap-3 rounded-2xl p-5 shadow-sm @3xl:grid-cols-[minmax(0,1fr)_360px] @3xl:items-center @3xl:gap-6 @3xl:px-8">
+        <div className="grid gap-3">
+          <div className="flex items-center gap-5">
+            <PopIn delay={0.05}>
+              <RankBadge rank={rank} size="md" />
+            </PopIn>
+            <div className="grid gap-1">
+              <p className="font-bold text-slate-900 tabular-nums dark:text-slate-50">
+                <CountUp value={total} delay={0.2} className="text-4xl" />
+                <span className="text-muted-foreground ml-1 text-lg font-medium">
+                  / {max}
+                </span>
+              </p>
+              {next && (
+                <Reveal delay={0.9} y={6}>
+                  <p className="text-sm">
+                    {next.rank}まであと
+                    <span className="text-primary mx-1 text-lg font-bold tabular-nums">
+                      {next.needed}
+                    </span>
+                    点
+                  </p>
+                </Reveal>
+              )}
+            </div>
+          </div>
+
+          {change && (
+            <div className="bg-muted/60 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm @3xl:justify-start">
+              <span>
+                前回 <span className="tabular-nums">{change.before}</span> →
+                今回 <span className="tabular-nums">{change.after}</span>
               </span>
-            </p>
-            {next && (
-              <Reveal delay={0.9} y={6}>
-                <p className="text-sm">
-                  {next.rank}まであと
-                  <span className="text-primary mx-1 text-lg font-bold tabular-nums">
-                    {next.needed}
-                  </span>
-                  点
-                </p>
-              </Reveal>
-            )}
-          </div>
-        </div>
-
-        {change && (
-          <div className="bg-muted/60 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm lg:justify-start">
-            <span>
-              前回 <span className="tabular-nums">{change.before}</span> → 今回{" "}
-              <span className="tabular-nums">{change.after}</span>
-            </span>
-            <span
-              className={`rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${
-                delta > 0
-                  ? "bg-emerald-100 text-emerald-800"
-                  : delta < 0
-                    ? "bg-rose-100 text-rose-800"
-                    : "bg-slate-200 text-slate-600"
-              }`}
-            >
-              {delta > 0 ? `+${delta}` : delta < 0 ? delta : "±0"}
-            </span>
-          </div>
-        )}
-
-        {chips.length > 0 && (
-          <Reveal
-            delay={1.1}
-            y={6}
-            className="flex flex-wrap items-center gap-2"
-          >
-            {chips.map((c) => (
               <span
-                key={c.label}
-                className={`rounded-full px-3 py-0.5 text-sm font-semibold ${
-                  c.tone === "good"
+                className={`rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${
+                  delta > 0
                     ? "bg-emerald-100 text-emerald-800"
-                    : c.tone === "warn"
-                      ? "bg-amber-100 text-amber-900"
-                      : "bg-rose-100 text-rose-800"
+                    : delta < 0
+                      ? "bg-rose-100 text-rose-800"
+                      : "bg-slate-200 text-slate-600"
                 }`}
               >
-                {c.label}
+                {delta > 0 ? `+${delta}` : delta < 0 ? delta : "±0"}
               </span>
-            ))}
-          </Reveal>
-        )}
-      </div>
+            </div>
+          )}
 
-      <div className="grid gap-1">
-        <AxisRadar axes={axes} outerRadius={radarOuterRadius} />
-        {axes.some((a) => typeof a.previous === "number") && (
-          <div className="text-muted-foreground flex justify-center gap-4 text-xs">
-            <span className="flex items-center gap-1.5">
-              <span className="w-4 border-t-2 border-dashed border-slate-400" />
-              前回
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-4 rounded-sm bg-sky-500/50" />
-              今回
-            </span>
-          </div>
-        )}
+          {chips.length > 0 && (
+            <Reveal
+              delay={1.1}
+              y={6}
+              className="flex flex-wrap items-center gap-2"
+            >
+              {chips.map((c) => (
+                <span
+                  key={c.label}
+                  className={`rounded-full px-3 py-0.5 text-sm font-semibold ${
+                    c.tone === "good"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : c.tone === "warn"
+                        ? "bg-amber-100 text-amber-900"
+                        : "bg-rose-100 text-rose-800"
+                  }`}
+                >
+                  {c.label}
+                </span>
+              ))}
+            </Reveal>
+          )}
+        </div>
+
+        <div className="grid gap-1">
+          <AxisRadar axes={axes} outerRadius={radarOuterRadius} />
+          {axes.some((a) => typeof a.previous === "number") && (
+            <div className="text-muted-foreground flex justify-center gap-4 text-xs">
+              <span className="flex items-center gap-1.5">
+                <span className="w-4 border-t-2 border-dashed border-slate-400" />
+                前回
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-4 rounded-sm bg-sky-500/50" />
+                今回
+              </span>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

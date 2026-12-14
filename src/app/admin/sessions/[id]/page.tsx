@@ -768,6 +768,9 @@ export default function AdminSessionDetailPage() {
                   sessionId={id}
                   plan={session.prepPlan}
                   version={session.fieldVersions?.prepPlan}
+                  hasPracticeQuestions={
+                    (session.practiceQuestions?.length ?? 0) > 0
+                  }
                   onGenerated={({ prepPlan, practiceQuestions, updatedAt }) => {
                     // 台本と一緒に作った類題を、「生徒の画面」のタブにも出す
                     void mutateSwr(`/api/admin/sessions/${id}/board`);

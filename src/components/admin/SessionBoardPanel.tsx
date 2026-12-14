@@ -195,6 +195,30 @@ export function SessionBoardPanel({
 
   const board = data?.board ?? null;
   const shown = activeBoardItem(board);
+  // 添削・面接の結果を生徒の画面に出す（出しているものは「表示中」）
+  const resultButton = (kind: "essay" | "interview", resultId: string) => {
+    const isShown =
+      (kind === "essay" &&
+        shown?.source.type === "essayResult" &&
+        shown.source.essayId === resultId) ||
+      (kind === "interview" &&
+        shown?.source.type === "interviewResult" &&
+        shown.source.interviewId === resultId);
+    const key = `result-${resultId}`;
+    return (
+      <Button
+        size="sm"
+        variant={isShown ? "secondary" : "outline"}
+        disabled={busy !== null || isShown}
+        onClick={() =>
+          void send(key, { action: "showResult", kind, id: resultId })
+        }
+      >
+        {busy === key && <Loader2 className="size-4 animate-spin" />}
+        {isShown ? "表示中" : "出す"}
+      </Button>
+    );
+  };
   const texts = data?.texts ?? {};
   const documents = data?.documents ?? [];
   const isRewrite = (i: BoardItem) =>
@@ -406,13 +430,20 @@ export function SessionBoardPanel({
                         >
                           確認
                         </Button>
+                        {e.scores && resultButton("essay", e.id)}
                       </li>
                     );
                   })}
                 </ul>
               ))}
             {listTab === "interviews" && (
-              <InterviewsSection studentId={studentId} embedded />
+              <InterviewsSection
+                studentId={studentId}
+                embedded
+                rowAction={(interviewId) =>
+                  resultButton("interview", interviewId)
+                }
+              />
             )}
             {listTab === "documents" && (
               <div className="space-y-1">

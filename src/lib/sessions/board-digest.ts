@@ -35,6 +35,8 @@ export function buildBoardDigest(
   coach: Record<string, { role: string; content: string }[]>
 ): BoardDigestItem[] {
   return items.flatMap((item) => {
+    // 添削・面接の結果は見せただけで、生徒が書いたものではない
+    if (item.kind === "result") return [];
     const text = isWritableItem(item)
       ? (texts[item.id]?.text ?? "").trim()
       : "";

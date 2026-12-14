@@ -9,7 +9,9 @@ import {
   Pencil,
   Check,
   AlertTriangle,
+  Printer,
 } from "lucide-react";
+import Link from "next/link";
 import {
   Card,
   CardContent,
@@ -40,6 +42,8 @@ interface Props {
     practiceQuestions: PracticeQuestion[];
     updatedAt?: string;
   }) => void;
+  /** 類題があるときだけ、問題用紙を開くボタンを見出しに出す */
+  hasPracticeQuestions?: boolean;
 }
 
 /** 保存する中身。空行・前後の空白だけの違いは同じとみなす */
@@ -62,6 +66,7 @@ export function LessonPrepSection({
   plan: serverPlan,
   version,
   onGenerated,
+  hasPracticeQuestions = false,
 }: Props) {
   const [busy, setBusy] = useState<"generating" | null>(null);
   const [editing, setEditing] = useState(false);
@@ -208,6 +213,17 @@ export function LessonPrepSection({
             >
               <Pencil className="mr-1 size-3" />
               編集
+            </Button>
+          )}
+          {hasPracticeQuestions && (
+            <Button asChild variant="outline" size="sm" className="cursor-pointer">
+              <Link
+                href={`/admin/sessions/${sessionId}/practice-sheet?mode=both`}
+                target="_blank"
+              >
+                <Printer className="mr-1 size-3" />
+                問題用紙
+              </Link>
             </Button>
           )}
           {plan && (

@@ -3,6 +3,8 @@
 import { useRef, type MutableRefObject } from "react";
 import { StudentBoardCoach } from "@/components/sessions/BoardCoach";
 import { SharedBoardTextEditor } from "@/components/sessions/SharedBoardTextEditor";
+import { EssayResultView } from "@/components/essay/result/EssayResultView";
+import { InterviewResultView } from "@/components/interview/InterviewResultView";
 import { useSessionBoard } from "@/lib/hooks/useSessionBoard";
 import {
   activeBoardItem,
@@ -44,6 +46,16 @@ export function StudentBoardView({
           {item.prompt}
         </p>
       </div>
+      {item.source.type === "essayResult" && (
+        <EssayResultView key={item.id} id={item.source.essayId} embedded />
+      )}
+      {item.source.type === "interviewResult" && (
+        <InterviewResultView
+          key={item.id}
+          id={item.source.interviewId}
+          embedded
+        />
+      )}
       {isWritableItem(item) && (
         <SharedBoardTextEditor
           key={item.id}

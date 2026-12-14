@@ -8,6 +8,7 @@ import {
   setBoardTimer,
   showDocument,
   showPracticeQuestion,
+  showResult,
 } from "@/lib/sessions/board-store";
 import {
   createDocumentFromRewrite,
@@ -124,6 +125,7 @@ export async function GET(request: NextRequest, { params }: Params) {
  * body: { action: "show", questionId } | { action: "showDocument", documentId, mode }
  *   | { action: "saveRewriteAsNew", itemId } | { action: "coachPause", paused } | { action: "activate", itemId } | { action: "hide" }
  *   | { action: "timer", itemId, minutes: 5 | 10 | … | null }
+ *   | { action: "showResult", kind: "essay" | "interview", id }
  */
 export async function POST(request: NextRequest, { params }: Params) {
   const g = await guard(request, params);
@@ -230,6 +232,16 @@ export async function POST(request: NextRequest, { params }: Params) {
           body.itemId,
           body.minutes as number | null
         ),
+      });
+    }
+    if (
+      body?.action === "showResult" &&
+      (body.kind === "essay" || body.kind === "interview") &&
+      typeof body.id === "string" &&
+      body.id
+    ) {
+      return NextResponse.json({
+        board: await showResult(g.db, g.id, body.kind, body.id),
       });
     }
     if (body?.action === "hide") {

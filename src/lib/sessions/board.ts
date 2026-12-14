@@ -15,14 +15,18 @@ export const BOARD_STATE_DOC = "state";
 /** 1回の授業で出せる問題の数の上限（文書の大きさを抑える） */
 export const BOARD_ITEMS_MAX = 30;
 
-export type BoardItemKind = "essay" | "interview" | "document";
+/** result: 添削・面接の結果を見せるだけ（書く欄は無い） */
+export type BoardItemKind = "essay" | "interview" | "document" | "result";
 
 /** 書類の出し方。edit: 本物の書類を一緒に直す / rewrite: 下書きに白紙から書き、最後に新しい書類として保存する（元の書類は変えない） */
 export type DocumentBoardMode = "edit" | "rewrite";
 
 export type BoardItemSource =
   | { type: "practice"; questionId: string }
-  | { type: "document"; documentId: string; mode: DocumentBoardMode };
+  | { type: "document"; documentId: string; mode: DocumentBoardMode }
+  /** 結果は id だけを置き、中身は生徒側が持ち主の確認をする結果 API で読む（板には写さない） */
+  | { type: "essayResult"; essayId: string }
+  | { type: "interviewResult"; interviewId: string };
 
 export interface BoardItem {
   /**
@@ -104,7 +108,8 @@ export function readBoardCoach(data: unknown): BoardCoachMessage[] {
 }
 
 /** 答案を書ける問題か（面接の質問は口頭で答える） */
-export const isWritableItem = (item: BoardItem) => item.kind !== "interview";
+export const isWritableItem = (item: BoardItem) =>
+  item.kind !== "interview" && item.kind !== "result";
 
 /**
  * 書類から生徒に見せてよい項目（名前・大学と学部・設問・目標字数）だけを写す。
@@ -138,6 +143,16 @@ export function toDocumentBoardItem(
   };
 }
 
+/** 添削・面接の結果を見せる項目。題名と id だけを置く */
+export function toResultBoardItem(
+  source: Extract<BoardItemSource, { type: "essayResult" | "interviewResult" }>,
+  title: string,
+  id: string,
+  now: string
+): BoardItem {
+  return { id, kind: "result", prompt: title, source, createdAt: now };
+}
+
 /** 類題から生徒に見せてよい項目だけを写す */
 export function toBoardItem(
   q: Pick<PracticeQuestion, "id" | "type" | "title">,
@@ -163,6 +178,16 @@ function readSource(raw: unknown): BoardItemSource | null {
       mode: s.mode === "rewrite" ? "rewrite" : "edit",
     };
   }
+  if (s?.type === "essayResult") {
+    return typeof s.essayId === "string"
+      ? { type: "essayResult", essayId: s.essayId }
+      : null;
+  }
+  if (s?.type === "interviewResult") {
+    return typeof s.interviewId === "string"
+      ? { type: "interviewResult", interviewId: s.interviewId }
+      : null;
+  }
   if (typeof s?.questionId !== "string") return null;
   return { type: "practice", questionId: s.questionId };
 }
@@ -184,9 +209,11 @@ function readItem(raw: unknown): BoardItem | null {
     kind:
       source.type === "document"
         ? "document"
-        : r.kind === "interview"
-          ? "interview"
-          : "essay",
+        : source.type === "essayResult" || source.type === "interviewResult"
+          ? "result"
+          : r.kind === "interview"
+            ? "interview"
+            : "essay",
     prompt: r.prompt,
     source,
     ...(typeof r.charLimit === "number" && r.charLimit > 0
@@ -242,6 +269,7 @@ export const BOARD_KIND_LABELS: Record<BoardItemKind, string> = {
   essay: "小論文",
   interview: "面接の質問",
   document: "出願書類",
+  result: "結果",
 };
 
 export const DOCUMENT_MODE_LABELS: Record<DocumentBoardMode, string> = {
@@ -251,6 +279,8 @@ export const DOCUMENT_MODE_LABELS: Record<DocumentBoardMode, string> = {
 
 /** 生徒・講師の画面に出す問題の種類 */
 export function boardItemLabel(item: BoardItem): string {
+  if (item.source.type === "essayResult") return "添削の結果";
+  if (item.source.type === "interviewResult") return "面接の結果";
   return item.source.type === "document"
     ? `${BOARD_KIND_LABELS.document}・${DOCUMENT_MODE_LABELS[item.source.mode]}`
     : BOARD_KIND_LABELS[item.kind];

@@ -3,6 +3,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import type { Session } from "@/lib/types/session";
 import type { PracticeQuestion } from "@/lib/types/growth-report";
 import { documentTypeLabel } from "@/lib/documents/kind";
+import { interviewModeLabel, type InterviewMode } from "@/lib/types/interview";
 import {
   activeBoardItem,
   BOARD_ITEMS_MAX,
@@ -10,6 +11,8 @@ import {
   readBoardState,
   toBoardItem,
   toDocumentBoardItem,
+  toResultBoardItem,
+  isWritableItem,
   type BoardItem,
   type DocumentBoardMode,
   type SessionBoardState,
@@ -260,6 +263,90 @@ export async function showDocument(
   });
 }
 
+/**
+ * 添削・面接の結果を生徒の画面に出す。生徒本人の結果か確かめ、題名と id だけを置く。
+ * 同じ結果をもう一度出したときは、前の項目を出し直す。
+ */
+export async function showResult(
+  db: Firestore,
+  sessionId: string,
+  kind: "essay" | "interview",
+  resultId: string
+) {
+  const snap = await db
+    .doc(`${kind === "essay" ? "essays" : "interviews"}/${resultId}`)
+    .get();
+  const data = snap.data();
+  const day = (v: unknown) => {
+    const d =
+      (v as { toDate?: () => Date })?.toDate?.() ??
+      (typeof v === "string" ? new Date(v) : null);
+    return d && !Number.isNaN(d.getTime())
+      ? d.toLocaleDateString("ja-JP", {
+          month: "numeric",
+          day: "numeric",
+          timeZone: "Asia/Tokyo",
+        })
+      : "";
+  };
+  return updateBoard(db, sessionId, (state, session, now) => {
+    if (!snap.exists || !data || data.userId !== session.studentId) {
+      throw new BoardError(
+        kind === "essay"
+          ? "その添削は見つかりません"
+          : "その面接は見つかりません",
+        404
+      );
+    }
+    const source =
+      kind === "essay"
+        ? { type: "essayResult" as const, essayId: resultId }
+        : { type: "interviewResult" as const, interviewId: resultId };
+    const existing = state.items.find(
+      (i) =>
+        (i.source.type === "essayResult" &&
+          source.type === "essayResult" &&
+          i.source.essayId === resultId) ||
+        (i.source.type === "interviewResult" &&
+          source.type === "interviewResult" &&
+          i.source.interviewId === resultId)
+    );
+    if (existing) return { ...state, activeItemId: existing.id };
+    if (state.items.length >= BOARD_ITEMS_MAX) {
+      throw new BoardError("この授業で出せる問題の数を超えました", 400);
+    }
+    const title =
+      kind === "essay"
+        ? [
+            (typeof data.topic === "string" && data.topic.trim()
+              ? data.topic.trim()
+              : "小論文"
+            ).slice(0, 120),
+            day(data.submittedAt),
+          ]
+        : [
+            [
+              data.universityContext?.universityName,
+              data.universityContext?.facultyName,
+            ]
+              .filter(Boolean)
+              .join(" "),
+            interviewModeLabel(
+              (data.mode ?? "individual") as InterviewMode,
+              data.documentGrill === true
+            ),
+            day(data.practicedAt ?? data.createdAt),
+          ];
+    const item = toResultBoardItem(
+      source,
+      title.filter(Boolean).join("・"),
+      randomUUID(),
+      now
+    );
+    return { ...state, items: [...state.items, item], activeItemId: item.id };
+  });
+}
+
 /** 問題に制限時間を付ける（測り直す）。null なら外す */
 export function setBoardTimer(
   db: Firestore,
@@ -268,11 +355,15 @@ export function setBoardTimer(
   minutes: number | null
 ) {
   return updateBoard(db, sessionId, (state, _session, now) => {
-    if (!state.items.some((i) => i.id === itemId)) {
+    const target = state.items.find((i) => i.id === itemId);
+    if (!target) {
       throw new BoardError(
         "その問題は見つかりません。画面を読み込み直してください",
         404
       );
+    }
+    if (!isWritableItem(target)) {
+      throw new BoardError("この問題には制限時間を付けられません", 400);
     }
     return {
       ...state,

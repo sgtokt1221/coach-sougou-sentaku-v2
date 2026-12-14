@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -113,11 +113,14 @@ export function InterviewsSection({
   studentId,
   autoOpenInterviewId,
   embedded = false,
+  rowAction,
 }: {
   studentId: string;
   autoOpenInterviewId?: string;
   /** 見出しのカードを付けず、一覧を開いたまま出す（授業の画面のタブの中） */
   embedded?: boolean;
+  /** 行の右端に足すボタン（授業の画面の「出す」）。押しても詳細は開かない */
+  rowAction?: (interviewId: string) => ReactNode;
 }) {
   const {
     data: interviews,
@@ -250,6 +253,11 @@ export function InterviewsSection({
                 <Badge variant="secondary" className="text-xs">
                   進行中
                 </Badge>
+              )}
+              {rowAction && interview.scores && (
+                <span onClick={(e) => e.stopPropagation()}>
+                  {rowAction(interview.id)}
+                </span>
               )}
               <ChevronRight className="text-muted-foreground size-4" />
             </div>
