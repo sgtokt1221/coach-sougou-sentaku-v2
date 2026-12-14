@@ -43,7 +43,7 @@ check("文字起こし 90秒", near(transcribeCostUsd("whisper-1", 90), 0.009));
 check("文字起こし 表に無い", transcribeCostUsd("x", 60) === null);
 check(
   "声の面接",
-  near(geminiLiveCostUsd({ audioIn: 1e6, textIn: 1e6, audioOut: 1e6, textOut: 1e6 }), 3 + 0.5 + 12 + 2)
+  near(geminiLiveCostUsd({ audioIn: 1e6, textIn: 1e6, audioOut: 1e6, textOut: 1e6 }), 3 + 0.75 + 12 + 4.5)
 );
 check("円", usdToJpy(1) === 155);
 

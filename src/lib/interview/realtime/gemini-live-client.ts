@@ -237,13 +237,13 @@ export class GeminiLiveSession implements InterviewVoiceSession {
 
   constructor(opts: GeminiLiveSessionOptions) {
     this.opts = opts;
-    // ephemeral token を apiKey として使う。v1alpha が Live API ＋ token 必須。
+    // ephemeral token を apiKey として使う。Live API ＋ token は v1beta。
     // ブラウザでは httpOptions.apiVersion だけだと WS URL に効かず即クローズする
     // 既知の不具合があるため、トップレベル apiVersion も指定する（同値）。
     this.ai = new GoogleGenAI({
       apiKey: opts.ephemeralToken,
-      apiVersion: "v1alpha",
-      httpOptions: { apiVersion: "v1alpha" },
+      apiVersion: "v1beta",
+      httpOptions: { apiVersion: "v1beta" },
     });
   }
 

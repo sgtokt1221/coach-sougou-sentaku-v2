@@ -73,14 +73,14 @@ export function transcribeCostUsd(model: string, seconds: number): number | null
 }
 
 /**
- * Gemini Live（声の面接）。1M トークンあたりの USD（2026-12 の公式の料金表、有料枠）。
+ * Gemini Live（声の面接、gemini-4-live）。1M トークンあたりの USD（2026-12 の公式の料金表、有料枠）。
  * 出力の値段は思考のトークンを含む。
  */
 const GEMINI_LIVE_USD_PER_M = {
   audioIn: 3,
-  textIn: 0.5,
+  textIn: 0.75,
   audioOut: 12,
-  textOut: 2,
+  textOut: 4.5,
 };
 
 export interface GeminiLiveAmounts {

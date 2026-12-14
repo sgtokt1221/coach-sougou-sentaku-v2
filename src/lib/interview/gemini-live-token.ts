@@ -31,16 +31,16 @@ const INTERVIEW_REALTIME_INPUT_CONFIG = {
   activityHandling: ActivityHandling.NO_INTERRUPTION,
 };
 
-/** ネイティブ音声モデル（env で差し替え可）。プレビュー系のため ID 変動前提。 */
+/** ネイティブ音声モデル（env で差し替え可）。常に最新の安定版を使う。 */
 export const GEMINI_LIVE_MODEL =
-  process.env.GEMINI_LIVE_MODEL ?? "gemini-2.5-flash-native-audio-preview-12-2025";
+  process.env.GEMINI_LIVE_MODEL ?? "gemini-4-live";
 
 /** 個人系（1対1）モードの既定ボイス。 */
 export const GEMINI_INDIVIDUAL_VOICE = "Kore";
 
-/** v1alpha 固定の GoogleGenAI クライアントを作る（Live API + token 必須）。 */
+/** v1beta 固定の GoogleGenAI クライアントを作る（Live API + token 必須）。 */
 export function getGeminiClient(apiKey: string): GoogleGenAI {
-  return new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1alpha" } });
+  return new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta" } });
 }
 
 /**
@@ -86,7 +86,7 @@ export async function issueGeminiLiveToken(
             : {}),
         },
       },
-      httpOptions: { apiVersion: "v1alpha" },
+      httpOptions: { apiVersion: "v1beta" },
     },
   });
   if (!token.name) return null;
