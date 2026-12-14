@@ -219,6 +219,13 @@ export class GeminiLiveSession implements InterviewVoiceSession {
   // 長時間対策（再接続）
   private resumptionHandle: string | null = null;
   private reconnecting = false;
+  /**
+   * いま使っている接続の番号。再接続のたびに増やす。
+   * 閉じた古い接続の close は遅れて届くことがあり、それを今の接続の
+   * 切断と取り違えると、新しい接続のマイクを止め、もう一度再接続して
+   * 新しい接続まで切ってしまう（面接官も文字も止まったまま画面だけ残る）。
+   */
+  private generation = 0;
 
   // 費用の記録: 進行中のターンの使用量と、確定したターンの合計
   private turnUsage: UsageMetadata | null = null;
@@ -254,6 +261,7 @@ export class GeminiLiveSession implements InterviewVoiceSession {
     // session config の本体（systemInstruction/voice/transcription 等）は
     // ephemeral token の liveConnectConstraints にサーバー側で封入済み。
     // クライアントは responseModalities と（再接続時のみ）resumption handle を渡す。
+    const gen = ++this.generation;
     this.session = await this.ai.live.connect({
       model: this.opts.model,
       callbacks: {
@@ -261,9 +269,12 @@ export class GeminiLiveSession implements InterviewVoiceSession {
           if (process.env.NODE_ENV === "development")
             console.log("[GeminiLive] open");
         },
-        onmessage: (msg: LiveServerMessage) => this.handleMessage(msg),
+        onmessage: (msg: LiveServerMessage) => {
+          if (gen !== this.generation) return;
+          this.handleMessage(msg);
+        },
         onerror: (e: ErrorEvent) => {
-          if (this.isClosed) return;
+          if (this.isClosed || gen !== this.generation) return;
           // WebSocket の error は必ず close を伴う。復帰できるかは onclose 側で
           // 判断するので、ここで呼び出し側へ通知しない（通知すると、再接続に
           // 成功しても画面が「接続に失敗しました」に落ちる）。
@@ -277,6 +288,8 @@ export class GeminiLiveSession implements InterviewVoiceSession {
               console.log("[GeminiLive] close(self)", code, reason);
             return;
           }
+          // 再接続で置き換えた古い接続の close。今の接続には関係ない
+          if (gen !== this.generation) return;
           // 予期しないクローズ: マイク送信を止める(スパム防止)
           this.inputActive = false;
           console.warn(
@@ -660,6 +673,8 @@ export class GeminiLiveSession implements InterviewVoiceSession {
     }
     this.reconnecting = true;
     this.settleTurnUsage();
+    // 古い接続をここで切り離す（遅れて届く close・message を無視させる）
+    this.generation++;
     try {
       this.session?.close();
     } catch {
